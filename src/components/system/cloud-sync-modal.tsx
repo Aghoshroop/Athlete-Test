@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { db } from '@/lib/storage/local-storage-db';
 import { CloudBackupPayload } from '@/types/cloud-backup';
 import {
@@ -14,14 +14,8 @@ import {
   FileJson,
   Upload,
   Download,
-  Users,
-  Activity,
-  Trophy,
-  Layers,
-  Database,
   ShieldCheck,
   Smartphone,
-  Laptop,
 } from 'lucide-react';
 
 interface CloudSyncModalProps {
@@ -31,29 +25,34 @@ interface CloudSyncModalProps {
   currentEmail?: string;
 }
 
-export function CloudSyncModal({
-  isOpen,
+export function CloudSyncModal(props: CloudSyncModalProps) {
+  if (!props.isOpen) return null;
+  return <CloudSyncModalContent key={props.currentEmail || 'default'} {...props} />;
+}
+
+function CloudSyncModalContent({
   onClose,
   onDataRestored,
   currentEmail,
 }: CloudSyncModalProps) {
-  const [email, setEmail] = useState<string>('');
+  const [email, setEmail] = useState<string>(() => currentEmail || db.getCoachEmail() || '');
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [isRestoring, setIsRestoring] = useState<boolean>(false);
-  const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
+  const [lastSyncTime, setLastSyncTime] = useState<string | null>(() => db.getLastCloudSyncTime());
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error' | 'info';
     text: string;
     provider?: string;
+    persistent?: boolean;
   } | null>(null);
 
   // Current stats
-  const [stats, setStats] = useState({
-    athletes: 0,
-    assessments: 0,
-    competitions: 0,
-    groups: 0,
-  });
+  const [stats, setStats] = useState(() => ({
+    athletes: db.getAthletes().length,
+    assessments: db.getAssessments().length,
+    competitions: db.getCompetitions().length,
+    groups: db.getGroups('track_and_field').length + db.getGroups('multi_sports').length,
+  }));
 
   const refreshStats = () => {
     const athletes = db.getAthletes();
@@ -68,17 +67,6 @@ export function CloudSyncModal({
     });
     setLastSyncTime(db.getLastCloudSyncTime());
   };
-
-  useEffect(() => {
-    if (isOpen) {
-      const active = currentEmail || db.getCoachEmail();
-      setEmail(active);
-      refreshStats();
-      setStatusMessage(null);
-    }
-  }, [isOpen, currentEmail]);
-
-  if (!isOpen) return null;
 
   // Handle Backup to Cloud
   const handleBackupNow = async () => {
@@ -102,6 +90,7 @@ export function CloudSyncModal({
           type: 'success',
           text: `Cloud Backup Successful! Synced ${stats.athletes} athletes & ${stats.assessments} assessments under ${email}.`,
           provider: res.provider,
+          persistent: res.persistent,
         });
       } else {
         setStatusMessage({
@@ -109,10 +98,10 @@ export function CloudSyncModal({
           text: res.message || 'Cloud backup failed.',
         });
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       setStatusMessage({
         type: 'error',
-        text: e?.message || 'Error communicating with cloud sync engine.',
+        text: e instanceof Error ? e.message : 'Error communicating with cloud sync engine.',
       });
     } finally {
       setIsSyncing(false);
@@ -152,6 +141,7 @@ export function CloudSyncModal({
             type: 'success',
             text: `Backup restored${nameBadge}! Loaded ${res.backup.stats?.athleteCount ?? res.backup.athletes?.length} athletes and ${res.backup.stats?.assessmentCount ?? res.backup.assessments?.length} assessments from ${new Date(res.backup.timestamp).toLocaleDateString()}.`,
             provider: res.provider,
+            persistent: res.persistent,
           });
           refreshStats();
           if (onDataRestored) onDataRestored();
@@ -167,10 +157,10 @@ export function CloudSyncModal({
           text: `No cloud backup found yet for ${email}. Tap "Backup Current State to Cloud" to create your first cloud snapshot.`,
         });
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       setStatusMessage({
         type: 'error',
-        text: e?.message || 'Error restoring from cloud.',
+        text: e instanceof Error ? e.message : 'Error restoring from cloud.',
       });
     } finally {
       setIsRestoring(false);
@@ -223,7 +213,7 @@ export function CloudSyncModal({
           });
           if (onDataRestored) onDataRestored();
         }
-      } catch (err) {
+      } catch {
         setStatusMessage({
           type: 'error',
           text: 'Failed to parse JSON backup file.',
@@ -288,6 +278,13 @@ export function CloudSyncModal({
                 {statusMessage.provider && (
                   <p className="text-[10px] font-mono opacity-80 mt-1">
                     Database Provider: {statusMessage.provider}
+                    {statusMessage.persistent === false &&
+                      typeof window !== 'undefined' &&
+                      !['localhost', '127.0.0.1'].includes(window.location.hostname) && (
+                        <span className="block text-amber-300 mt-1 font-sans">
+                          Warning: Vercel has no persistent DB (Upstash Redis / Firebase) linked yet, so this backup lives only in temporary server memory and may not match another device until connected.
+                        </span>
+                      )}
                   </p>
                 )}
               </div>

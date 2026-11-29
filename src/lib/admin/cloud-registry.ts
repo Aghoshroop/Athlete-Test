@@ -142,6 +142,16 @@ function getUpstashCreds(): { url: string; token: string } | null {
   return { url, token };
 }
 
+export function getActiveCloudStorageInfo(): { provider: string; persistent: boolean } {
+  if (getUpstashCreds()) {
+    return { provider: 'Upstash Redis / Vercel KV', persistent: true };
+  }
+  if (process.env.FIREBASE_PROJECT_ID) {
+    return { provider: 'Google Firebase Firestore', persistent: true };
+  }
+  return { provider: 'Local Server Storage', persistent: false };
+}
+
 export async function getFromUpstash(email: string): Promise<CloudBackupPayload | null> {
   const creds = getUpstashCreds();
   if (!creds) return null;

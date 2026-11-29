@@ -68,6 +68,7 @@ export function Navbar({
   const [isZoneMenuOpen, setIsZoneMenuOpen] = useState(false);
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const [autoSyncState, setAutoSyncState] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
 
   const zoneDropdownRef = useRef<HTMLDivElement>(null);
   const accountDropdownRef = useRef<HTMLDivElement>(null);
@@ -83,8 +84,23 @@ export function Navbar({
         setIsAccountMenuOpen(false);
       }
     };
+    const handleSyncStatus = (e: Event) => {
+      const detail = (e as CustomEvent<{ state?: 'syncing' | 'synced' | 'error' | 'suspended' }>)
+        .detail;
+      if (detail?.state === 'syncing') {
+        setAutoSyncState('syncing');
+      } else if (detail?.state === 'synced') {
+        setAutoSyncState('synced');
+      } else if (detail?.state === 'error' || detail?.state === 'suspended') {
+        setAutoSyncState('error');
+      }
+    };
     document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
+    window.addEventListener('wellperform-cloud-sync-status', handleSyncStatus);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      window.removeEventListener('wellperform-cloud-sync-status', handleSyncStatus);
+    };
   }, []);
 
   const handleResetData = () => {
@@ -340,13 +356,29 @@ export function Navbar({
               title="Coach Profile, Cloud Sync & Tools"
             >
               <div
-                className={`w-6 h-6 rounded-full font-black text-[11px] flex items-center justify-center shrink-0 ${
+                className={`relative w-6 h-6 rounded-full font-black text-[11px] flex items-center justify-center shrink-0 ${
                   isAdmin
                     ? 'bg-gradient-to-br from-amber-400 to-yellow-500 text-slate-950'
                     : 'bg-gradient-to-br from-red-500 to-rose-700 text-white'
                 }`}
               >
                 {coachInitials}
+                <span
+                  title={
+                    autoSyncState === 'syncing'
+                      ? 'Auto-backing up changes...'
+                      : autoSyncState === 'error'
+                      ? 'Sync attention needed'
+                      : 'Instant Auto-Backup Active'
+                  }
+                  className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-[#0c0c10] ${
+                    autoSyncState === 'syncing'
+                      ? 'bg-amber-400 animate-ping'
+                      : autoSyncState === 'error'
+                      ? 'bg-rose-500'
+                      : 'bg-emerald-400'
+                  }`}
+                />
               </div>
               <span className="text-xs font-bold text-white max-w-[110px] truncate hidden lg:inline">
                 {currentUser.fullName || 'Coach'}
@@ -397,7 +429,21 @@ export function Navbar({
                       <Cloud className="w-4 h-4 text-emerald-400" />
                       Cloud Sync &amp; Backup
                     </span>
-                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                    <span
+                      className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                        autoSyncState === 'syncing'
+                          ? 'bg-amber-500/20 text-amber-300'
+                          : autoSyncState === 'error'
+                          ? 'bg-rose-500/20 text-rose-300'
+                          : 'bg-emerald-500/15 text-emerald-300'
+                      }`}
+                    >
+                      {autoSyncState === 'syncing'
+                        ? 'Saving...'
+                        : autoSyncState === 'error'
+                        ? 'Retry'
+                        : 'Auto-On'}
+                    </span>
                   </button>
                 )}
 

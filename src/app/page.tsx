@@ -330,9 +330,10 @@ export default function Home() {
   const handleLogout = () => {
     const logoutEmail = (currentUser.email || db.getCoachEmail() || '').trim().toLowerCase();
     const logoutCoach = currentUser.fullName || activeCoachName || undefined;
+    db.flushPendingAutoBackup(true);
     if (logoutEmail && logoutEmail.includes('@')) {
       db.saveWorkspaceToVault(logoutEmail, logoutCoach);
-      db.syncToCloud(logoutEmail, logoutCoach).catch(() => {});
+      db.syncToCloud(logoutEmail, logoutCoach, { keepalive: true }).catch(() => {});
     }
     db.clearAdminSession().catch(() => {});
     db.clearWorkingWorkspace();
@@ -420,7 +421,6 @@ export default function Home() {
     // Reset search filter so newly registered athlete is not masked by prior search
     setFilters((prev) => ({ ...prev, searchQuery: '' }));
     refreshData();
-    db.syncToCloud().catch(() => {});
   };
 
   const handleDeleteAthlete = (athleteId: string) => {
@@ -436,38 +436,32 @@ export default function Home() {
       setSelectedAthlete(null);
     }
     setAthleteToDelete(null);
-    db.syncToCloud().catch(() => {});
   };
 
   const handleSaveMeasurement = (updatedAthlete: AthleteProfile) => {
     db.saveAthlete(updatedAthlete);
     refreshData();
     setSelectedAthlete(updatedAthlete);
-    db.syncToCloud().catch(() => {});
   };
 
   const handleSaveAssessment = (assessment: Assessment) => {
     db.saveAssessment(assessment);
     refreshData();
     setIsTestingModalOpen(false);
-    db.syncToCloud().catch(() => {});
   };
 
   const handleSaveBatchAssessments = (newAssessments: Assessment[]) => {
     refreshData();
-    db.syncToCloud().catch(() => {});
   };
 
   const handleEnsureAllTests = () => {
     db.ensureAllAthletesHaveAssessments(resolvedZone);
     refreshData();
-    db.syncToCloud().catch(() => {});
   };
 
   const handleSavePerformance = (perf: PerformanceRecord) => {
     db.savePerformanceRecord(perf);
     refreshData();
-    db.syncToCloud().catch(() => {});
   };
 
   // Strict Zone Isolation: never merge Track & Field and Multi-Sports athletes/squads/assessments
@@ -747,7 +741,6 @@ export default function Home() {
               onUpdateAthlete={(updated) => {
                 setAthletes(db.getAthletes());
                 setSelectedAthlete(updated);
-                db.syncToCloud().catch(() => {});
               }}
               userRole={currentUser.role}
               theme={theme}

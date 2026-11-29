@@ -1,7 +1,8 @@
 import { AthleteProfile } from './athlete';
 import { Assessment } from './assessment';
 import { Competition, PerformanceRecord } from './athletics';
-import { ScoringConfiguration } from './benchmark';
+import { ScoringConfiguration, NormDataset } from './benchmark';
+import { TestDefinition } from './fitness';
 import { ReportDesignConfig } from './report-design';
 import { AiTrainingPlan } from './ai-training-plan';
 import { SportZone } from './zone';
@@ -36,6 +37,8 @@ export interface CloudBackupPayload {
   multiGroups?: string[];
   scoringConfig?: ScoringConfiguration;
   reportDesign?: ReportDesignConfig;
+  customTestDefinitions?: TestDefinition[];
+  normDatasets?: NormDataset[];
   stats: CloudBackupStats;
 }
 
@@ -50,4 +53,5 @@ export interface CloudSyncResponse {
   backup?: CloudBackupPayload;
   timestamp?: string;
   provider?: string;
+  persistent?: boolean;
 }

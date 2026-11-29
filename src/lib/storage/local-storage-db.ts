@@ -53,8 +53,89 @@ export const DEFAULT_CURRENT_USER: UserProfile = {
 };
 
 class LocalStorageDB {
+  private autoSyncTimer: ReturnType<typeof setTimeout> | null = null;
+  private hasPendingAutoSync = false;
+  private autoFlushRegistered = false;
+
   private isBrowser(): boolean {
     return typeof window !== 'undefined';
+  }
+
+  private emitSyncStatus(
+    state: 'syncing' | 'synced' | 'error' | 'suspended',
+    detail?: { email?: string; timestamp?: string; provider?: string; message?: string }
+  ): void {
+    if (!this.isBrowser()) return;
+    window.dispatchEvent(
+      new CustomEvent('wellperform-cloud-sync-status', {
+        detail: { state, ...detail },
+      })
+    );
+  }
+
+  private ensureAutoFlushListeners(): void {
+    if (!this.isBrowser() || this.autoFlushRegistered) return;
+    this.autoFlushRegistered = true;
+
+    const flushOnLeave = () => {
+      if (this.hasPendingAutoSync) {
+        this.flushPendingAutoBackup(true);
+      }
+    };
+
+    window.addEventListener('pagehide', flushOnLeave);
+    window.addEventListener('beforeunload', flushOnLeave);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.hasPendingAutoSync) {
+        this.flushPendingAutoBackup(true);
+      }
+    });
+  }
+
+  scheduleAutoCloudBackup(delayMs: number = 120): void {
+    if (!this.isBrowser()) return;
+    const activeCoach = localStorage.getItem('athletics_active_coach')?.trim();
+    const email = this.getCoachEmail().toLowerCase().trim();
+    if (!activeCoach || !email || !email.includes('@') || email === DEFAULT_CURRENT_USER.email) {
+      return;
+    }
+
+    this.ensureAutoFlushListeners();
+    this.hasPendingAutoSync = true;
+    this.emitSyncStatus('syncing', { email });
+
+    if (this.autoSyncTimer) {
+      clearTimeout(this.autoSyncTimer);
+    }
+
+    this.autoSyncTimer = setTimeout(() => {
+      this.autoSyncTimer = null;
+      this.hasPendingAutoSync = false;
+      this.syncToCloud(email, activeCoach, { keepalive: true }).catch(() => {});
+    }, delayMs);
+  }
+
+  flushPendingAutoBackup(useKeepalive: boolean = true): void {
+    if (!this.isBrowser()) return;
+    if (this.autoSyncTimer) {
+      clearTimeout(this.autoSyncTimer);
+      this.autoSyncTimer = null;
+    }
+    if (!this.hasPendingAutoSync) return;
+    this.hasPendingAutoSync = false;
+
+    const activeCoach = localStorage.getItem('athletics_active_coach')?.trim();
+    const email = this.getCoachEmail().toLowerCase().trim();
+    if (!activeCoach || !email || !email.includes('@') || email === DEFAULT_CURRENT_USER.email) {
+      return;
+    }
+    this.syncToCloud(email, activeCoach, { keepalive: useKeepalive }).catch(() => {});
+  }
+
+  private commitAccountChange(): void {
+    if (!this.isBrowser()) return;
+    this.saveWorkspaceToVault();
+    this.scheduleAutoCloudBackup(120);
   }
 
   private getItem<T>(key: string, fallback: T): T {
@@ -186,7 +267,7 @@ class LocalStorageDB {
     if (!current.includes(trimmed)) {
       const updated = [...current, trimmed].sort((a, b) => a.localeCompare(b));
       this.setItem(key, updated);
-      this.saveWorkspaceToVault();
+      this.commitAccountChange();
     }
     return this.getGroups(zone);
   }
@@ -197,7 +278,7 @@ class LocalStorageDB {
     const current = this.getItem<string[]>(key, []);
     const filtered = current.filter((g) => g !== trimmed);
     this.setItem(key, filtered);
-    this.saveWorkspaceToVault();
+    this.commitAccountChange();
     return this.getGroups(zone);
   }
 
@@ -214,7 +295,7 @@ class LocalStorageDB {
       this.saveGroup(athlete.trainingSquad.trim(), getAthleteZone(athlete));
     }
     this.addAuditLog('update', 'athlete', athlete.id, `Saved athlete profile ${athlete.fullName} (${athlete.athleteCode})`);
-    this.saveWorkspaceToVault();
+    this.commitAccountChange();
   }
 
   deleteAthlete(athleteId: string): void {
@@ -248,7 +329,7 @@ class LocalStorageDB {
       athleteId,
       `Removed athlete profile ${athlete.fullName} (${athlete.athleteCode}) and associated records`
     );
-    this.saveWorkspaceToVault();
+    this.commitAccountChange();
   }
 
   // --- Assessments ---
@@ -285,7 +366,7 @@ class LocalStorageDB {
         'all-athletes-batch',
         `Completed standardized physical fitness test batteries for all remaining squad athletes`
       );
-      this.saveWorkspaceToVault();
+      this.commitAccountChange();
     }
 
     return updated;
@@ -316,7 +397,7 @@ class LocalStorageDB {
       assessment.id,
       `${assessment.status.toUpperCase()} assessment for ${assessment.athleteName} on ${assessment.assessmentDate}`
     );
-    this.saveWorkspaceToVault();
+    this.commitAccountChange();
   }
 
   // --- Competitions ---
@@ -335,7 +416,7 @@ class LocalStorageDB {
     }
     this.setItem(STORAGE_KEYS.COMPETITIONS, list);
     this.addAuditLog('create', 'competition', comp.id, `Saved competition ${comp.name}`);
-    this.saveWorkspaceToVault();
+    this.commitAccountChange();
   }
 
   // --- Performance Records ---
@@ -360,7 +441,7 @@ class LocalStorageDB {
     }
     this.setItem(STORAGE_KEYS.PERFORMANCES, list);
     this.addAuditLog('create', 'performanceRecord', record.id, `Recorded performance for ${record.eventName}: ${record.timeSeconds ? record.timeSeconds + 's' : record.distanceOrHeightMeters + 'm'}`);
-    this.saveWorkspaceToVault();
+    this.commitAccountChange();
   }
 
   // --- Norm Datasets ---
@@ -398,6 +479,7 @@ class LocalStorageDB {
     }
     this.setItem(STORAGE_KEYS.NORM_DATASETS, list);
     this.addAuditLog('create', 'settings', dataset.id, `Saved benchmark norm dataset for test ${dataset.testCode}`);
+    this.commitAccountChange();
   }
 
   // --- Test Definitions & Batteries ---
@@ -431,6 +513,7 @@ class LocalStorageDB {
     }
     this.setItem(STORAGE_KEYS.TESTS, list);
     this.addAuditLog('create', 'settings', test.id, `Registered test definition ${test.name}`);
+    this.commitAccountChange();
   }
 
   deleteTestDefinition(testId: string): void {
@@ -446,6 +529,7 @@ class LocalStorageDB {
     this.setItem(STORAGE_KEYS.NORM_DATASETS, remainingNorms);
 
     this.addAuditLog('delete', 'settings', testId, `Deleted test definition ${test.name} (${test.code})`);
+    this.commitAccountChange();
   }
 
   getTestingBatteries(): TestingBattery[] {
@@ -476,6 +560,7 @@ class LocalStorageDB {
   saveScoringConfig(config: ScoringConfiguration): void {
     this.setItem(STORAGE_KEYS.CONFIG, config);
     this.addAuditLog('update', 'settings', config.id, `Updated scoring configuration weights and thresholds`);
+    this.commitAccountChange();
   }
 
   // --- Report Snapshots ---
@@ -488,6 +573,7 @@ class LocalStorageDB {
     list.unshift(report);
     this.setItem(STORAGE_KEYS.REPORTS, list);
     this.addAuditLog('export_report', 'assessment', report.assessmentId, `Generated immutable report snapshot ${report.reportCode}`);
+    this.commitAccountChange();
   }
 
   // --- Audit Logs ---
@@ -544,6 +630,7 @@ class LocalStorageDB {
 
   saveReportDesignConfig(config: ReportDesignConfig): void {
     this.setItem(STORAGE_KEYS.REPORT_DESIGN, config);
+    this.commitAccountChange();
   }
 
   // AI Training Plans
@@ -572,6 +659,7 @@ class LocalStorageDB {
       plan.id,
       `Generated AI Training Plan (${plan.focusGoal}) for ${plan.athleteName} via ${plan.modelUsed}`
     );
+    this.commitAccountChange();
   }
 
   // --- Cloud Backup & Gmail Sync Engine ---
@@ -609,6 +697,8 @@ class LocalStorageDB {
     const multiGroups = this.getGroups('multi_sports');
     const scoringConfig = this.getScoringConfig();
     const reportDesign = this.getReportDesignConfig();
+    const customTestDefinitions = this.getTestDefinitions();
+    const normDatasets = this.getNormDatasets();
     const coachName =
       customCoachName?.trim() ||
       (this.isBrowser() ? localStorage.getItem('athletics_active_coach')?.trim() : '') ||
@@ -629,6 +719,8 @@ class LocalStorageDB {
       multiGroups,
       scoringConfig,
       reportDesign,
+      customTestDefinitions,
+      normDatasets,
       stats: {
         athleteCount: athletes.length,
         assessmentCount: assessments.length,
@@ -670,6 +762,11 @@ class LocalStorageDB {
 
   clearWorkingWorkspace(): void {
     if (!this.isBrowser()) return;
+    if (this.autoSyncTimer) {
+      clearTimeout(this.autoSyncTimer);
+      this.autoSyncTimer = null;
+    }
+    this.hasPendingAutoSync = false;
     localStorage.setItem(STORAGE_KEYS.ATHLETES, JSON.stringify([]));
     localStorage.setItem(STORAGE_KEYS.ASSESSMENTS, JSON.stringify([]));
     localStorage.setItem(STORAGE_KEYS.COMPETITIONS, JSON.stringify([]));
@@ -677,6 +774,10 @@ class LocalStorageDB {
     localStorage.setItem(STORAGE_KEYS.TRAINING_PLANS, JSON.stringify([]));
     localStorage.setItem(STORAGE_KEYS.GROUPS, JSON.stringify([]));
     localStorage.setItem(STORAGE_KEYS.MULTI_GROUPS, JSON.stringify([]));
+    localStorage.removeItem(STORAGE_KEYS.TESTS);
+    localStorage.removeItem(STORAGE_KEYS.NORM_DATASETS);
+    localStorage.removeItem(STORAGE_KEYS.CONFIG);
+    localStorage.removeItem(STORAGE_KEYS.REPORT_DESIGN);
     localStorage.removeItem('athletics_active_squad_athletes');
     localStorage.setItem('athletics_seed_data_purged_v3', 'true');
   }
@@ -694,9 +795,23 @@ class LocalStorageDB {
       localStorage.removeItem('athletics_active_squad_athletes');
       if (payload.scoringConfig) {
         this.setItem(STORAGE_KEYS.CONFIG, payload.scoringConfig);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.CONFIG);
       }
       if (payload.reportDesign) {
         this.setItem(STORAGE_KEYS.REPORT_DESIGN, payload.reportDesign);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.REPORT_DESIGN);
+      }
+      if (Array.isArray(payload.customTestDefinitions) && payload.customTestDefinitions.length > 0) {
+        this.setItem(STORAGE_KEYS.TESTS, payload.customTestDefinitions);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.TESTS);
+      }
+      if (Array.isArray(payload.normDatasets) && payload.normDatasets.length > 0) {
+        this.setItem(STORAGE_KEYS.NORM_DATASETS, payload.normDatasets);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.NORM_DATASETS);
       }
       const cloudCoachName = payload.coachName?.trim();
       if (cloudCoachName && cloudCoachName !== 'Lead Coach') {
@@ -810,22 +925,30 @@ class LocalStorageDB {
 
   async syncToCloud(
     customEmail?: string,
-    customCoachName?: string
-  ): Promise<{ success: boolean; suspended?: boolean; message: string; provider?: string }> {
+    customCoachName?: string,
+    options?: { keepalive?: boolean }
+  ): Promise<{ success: boolean; suspended?: boolean; message: string; provider?: string; persistent?: boolean }> {
     const email = customEmail || this.getCoachEmail();
     if (!email || !email.includes('@')) {
       return { success: false, message: 'Valid Gmail address is required to sync to cloud.' };
     }
+
+    this.emitSyncStatus('syncing', { email: email.toLowerCase().trim() });
 
     try {
       const payload = this.getBackupPayload(email, customCoachName);
       const res = await fetch('/api/cloud-sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        keepalive: Boolean(options?.keepalive),
         body: JSON.stringify({ email, payload }),
       });
       const data: CloudSyncResponse = await res.json();
       if (res.status === 403 || data.suspended) {
+        this.emitSyncStatus('suspended', {
+          email: email.toLowerCase().trim(),
+          message: data.message,
+        });
         if (this.isBrowser()) {
           window.dispatchEvent(
             new CustomEvent('wellperform-account-suspended', {
@@ -843,12 +966,31 @@ class LocalStorageDB {
         };
       }
       if (data.success) {
-        this.setLastCloudSyncTime(data.timestamp || new Date().toISOString());
-        return { success: true, message: data.message, provider: data.provider };
+        const ts = data.timestamp || new Date().toISOString();
+        this.setLastCloudSyncTime(ts);
+        this.emitSyncStatus('synced', {
+          email: email.toLowerCase().trim(),
+          timestamp: ts,
+          provider: data.provider,
+        });
+        return {
+          success: true,
+          message: data.message,
+          provider: data.provider,
+          persistent: data.persistent,
+        };
       }
+      this.emitSyncStatus('error', {
+        email: email.toLowerCase().trim(),
+        message: data.message || 'Sync failed.',
+      });
       return { success: false, message: data.message || 'Sync failed.' };
     } catch (e: any) {
       console.error('Cloud sync exception:', e);
+      this.emitSyncStatus('error', {
+        email: email.toLowerCase().trim(),
+        message: e?.message || 'Network error during cloud sync.',
+      });
       return { success: false, message: e?.message || 'Network error during cloud sync.' };
     }
   }
@@ -860,6 +1002,7 @@ class LocalStorageDB {
     backup?: CloudBackupPayload;
     message?: string;
     provider?: string;
+    persistent?: boolean;
     accountStatus?: 'active' | 'suspended';
   }> {
     if (!email || !email.includes('@')) {
@@ -867,7 +1010,8 @@ class LocalStorageDB {
     }
 
     try {
-      const res = await fetch(`/api/cloud-sync?email=${encodeURIComponent(email.toLowerCase().trim())}`, {
+      const clean = email.toLowerCase().trim();
+      const res = await fetch(`/api/cloud-sync?email=${encodeURIComponent(clean)}&_ts=${Date.now()}`, {
         cache: 'no-store',
       });
       const data: CloudSyncResponse = await res.json();
@@ -876,12 +1020,15 @@ class LocalStorageDB {
           found: true,
           backup: data.backup,
           provider: data.provider,
+          persistent: data.persistent,
           message: data.message,
           accountStatus: data.accountStatus || data.backup.accountStatus || 'active',
         };
       }
       return {
         found: false,
+        provider: data.provider,
+        persistent: data.persistent,
         message: data.message || 'No backup found.',
         accountStatus: data.accountStatus || 'active',
       };

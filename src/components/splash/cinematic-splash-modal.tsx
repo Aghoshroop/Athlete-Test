@@ -15,11 +15,12 @@ import {
   HeartPulse,
   Cookie,
   Scale,
+  AlertTriangle,
 } from 'lucide-react';
 import { db } from '@/lib/storage/local-storage-db';
 import { CloudBackupPayload } from '@/types/cloud-backup';
 import { LegalDocumentsModal, LegalDocTab } from '@/components/legal/legal-documents-modal';
-import { isSystemAdminEmail, resolveUserRoleForEmail } from '@/lib/admin/admin-config';
+import { isSystemAdminEmail } from '@/lib/admin/admin-config';
 
 interface CinematicSplashModalProps {
   isOpen: boolean;
@@ -48,7 +49,6 @@ export function CinematicSplashModal(props: CinematicSplashModalProps) {
 
 function CinematicSplashContent({
   onClose,
-  athletes = [],
   onComplete,
   defaultOrganization = 'National Athletics High Performance Centre',
   initialPhase = 'typewriter',
@@ -67,6 +67,7 @@ function CinematicSplashContent({
   const [cloudMessage, setCloudMessage] = useState<string | null>(null);
   const [verifiedCloudName, setVerifiedCloudName] = useState<string | null>(null);
   const [correctedNotice, setCorrectedNotice] = useState<string | null>(null);
+  const [showEphemeralWarning, setShowEphemeralWarning] = useState(false);
 
   // Legal document modal state
   const [legalModalTab, setLegalModalTab] = useState<LegalDocTab | null>(null);
@@ -96,6 +97,7 @@ function CinematicSplashContent({
       setCloudMessage(null);
       setVerifiedCloudName(null);
       setCorrectedNotice(null);
+      setShowEphemeralWarning(false);
     }
   };
 
@@ -174,10 +176,30 @@ function CinematicSplashContent({
         const localVault = db.getAccountVault(clean);
         if (cancelled) return;
 
-        const effectiveBackup =
-          res.found && res.backup && ((res.backup.athletes?.length ?? 0) > 0 || !localVault?.athletes?.length)
-            ? res.backup
-            : localVault || (res.found ? res.backup : null);
+        const isDeployedHost =
+          typeof window !== 'undefined' &&
+          !['localhost', '127.0.0.1'].includes(window.location.hostname);
+        setShowEphemeralWarning(isDeployedHost && res.persistent === false);
+
+        const cloudBackup = res.found && res.backup ? res.backup : null;
+        const cloudCount = cloudBackup?.athletes?.length ?? 0;
+        const vaultCount = localVault?.athletes?.length ?? 0;
+        const cloudMs = cloudBackup?.timestamp ? Date.parse(cloudBackup.timestamp) || 0 : 0;
+        const vaultMs = localVault?.timestamp ? Date.parse(localVault.timestamp) || 0 : 0;
+        const adminMs = cloudBackup?.adminModifiedAt ? Date.parse(cloudBackup.adminModifiedAt) || 0 : 0;
+
+        let effectiveBackup: CloudBackupPayload | null = null;
+        if (cloudBackup && adminMs > 0 && adminMs >= vaultMs) {
+          effectiveBackup = cloudBackup;
+        } else if (cloudBackup && cloudCount > 0 && localVault && vaultCount > 0) {
+          effectiveBackup = vaultMs > cloudMs ? localVault : cloudBackup;
+        } else if (cloudBackup && cloudCount > 0) {
+          effectiveBackup = cloudBackup;
+        } else if (localVault && vaultCount > 0) {
+          effectiveBackup = localVault;
+        } else {
+          effectiveBackup = cloudBackup || localVault || null;
+        }
 
         if (effectiveBackup) {
           setFoundCloudBackup(effectiveBackup);
@@ -535,6 +557,17 @@ function CinematicSplashContent({
                     )}
                     <span>{cloudMessage}</span>
                   </div>
+                </div>
+              )}
+
+              {showEphemeralWarning && (
+                <div className="p-3 rounded-xl border border-amber-500/40 bg-amber-950/35 text-[11px] text-amber-200 leading-relaxed flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Shared Cloud DB Not Connected Yet:</strong> This Vercel deployment is using temporary per-instance server RAM (
+                    <span className="font-mono text-amber-300">Local Server Storage</span>), so phone &amp; desktop can see different athlete counts. Add{' '}
+                    <strong>Upstash Redis</strong> in Vercel Dashboard &rarr; Storage &amp; redeploy so all devices share one database.
+                  </span>
                 </div>
               )}
 
