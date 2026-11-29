@@ -186,6 +186,7 @@ class LocalStorageDB {
     if (!current.includes(trimmed)) {
       const updated = [...current, trimmed].sort((a, b) => a.localeCompare(b));
       this.setItem(key, updated);
+      this.saveWorkspaceToVault();
     }
     return this.getGroups(zone);
   }
@@ -196,6 +197,7 @@ class LocalStorageDB {
     const current = this.getItem<string[]>(key, []);
     const filtered = current.filter((g) => g !== trimmed);
     this.setItem(key, filtered);
+    this.saveWorkspaceToVault();
     return this.getGroups(zone);
   }
 
@@ -212,6 +214,7 @@ class LocalStorageDB {
       this.saveGroup(athlete.trainingSquad.trim(), getAthleteZone(athlete));
     }
     this.addAuditLog('update', 'athlete', athlete.id, `Saved athlete profile ${athlete.fullName} (${athlete.athleteCode})`);
+    this.saveWorkspaceToVault();
   }
 
   deleteAthlete(athleteId: string): void {
@@ -245,6 +248,7 @@ class LocalStorageDB {
       athleteId,
       `Removed athlete profile ${athlete.fullName} (${athlete.athleteCode}) and associated records`
     );
+    this.saveWorkspaceToVault();
   }
 
   // --- Assessments ---
@@ -281,6 +285,7 @@ class LocalStorageDB {
         'all-athletes-batch',
         `Completed standardized physical fitness test batteries for all remaining squad athletes`
       );
+      this.saveWorkspaceToVault();
     }
 
     return updated;
@@ -311,6 +316,7 @@ class LocalStorageDB {
       assessment.id,
       `${assessment.status.toUpperCase()} assessment for ${assessment.athleteName} on ${assessment.assessmentDate}`
     );
+    this.saveWorkspaceToVault();
   }
 
   // --- Competitions ---
@@ -329,6 +335,7 @@ class LocalStorageDB {
     }
     this.setItem(STORAGE_KEYS.COMPETITIONS, list);
     this.addAuditLog('create', 'competition', comp.id, `Saved competition ${comp.name}`);
+    this.saveWorkspaceToVault();
   }
 
   // --- Performance Records ---
@@ -353,6 +360,7 @@ class LocalStorageDB {
     }
     this.setItem(STORAGE_KEYS.PERFORMANCES, list);
     this.addAuditLog('create', 'performanceRecord', record.id, `Recorded performance for ${record.eventName}: ${record.timeSeconds ? record.timeSeconds + 's' : record.distanceOrHeightMeters + 'm'}`);
+    this.saveWorkspaceToVault();
   }
 
   // --- Norm Datasets ---
@@ -631,30 +639,59 @@ class LocalStorageDB {
     };
   }
 
+  // --- Per-Email Account Vault (Isolates & Preserves Every Coach's Data on This Browser) ---
+  private getVaultKey(email: string): string {
+    return `wellperform_vault_v1:${email.toLowerCase().trim()}`;
+  }
+
+  getAccountVault(email: string): CloudBackupPayload | null {
+    if (!this.isBrowser()) return null;
+    const clean = email.toLowerCase().trim();
+    if (!clean || !clean.includes('@')) return null;
+    try {
+      const raw = localStorage.getItem(this.getVaultKey(clean));
+      return raw ? (JSON.parse(raw) as CloudBackupPayload) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  saveWorkspaceToVault(customEmail?: string, customCoachName?: string): void {
+    if (!this.isBrowser()) return;
+    const rawEmail = (customEmail || this.getCoachEmail() || '').toLowerCase().trim();
+    if (!rawEmail || !rawEmail.includes('@') || rawEmail === DEFAULT_CURRENT_USER.email) return;
+    const payload = this.getBackupPayload(rawEmail, customCoachName);
+    try {
+      localStorage.setItem(this.getVaultKey(rawEmail), JSON.stringify(payload));
+    } catch (e) {
+      console.error('Vault write error:', e);
+    }
+  }
+
+  clearWorkingWorkspace(): void {
+    if (!this.isBrowser()) return;
+    localStorage.setItem(STORAGE_KEYS.ATHLETES, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.ASSESSMENTS, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.COMPETITIONS, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.PERFORMANCES, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.TRAINING_PLANS, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.GROUPS, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.MULTI_GROUPS, JSON.stringify([]));
+    localStorage.removeItem('athletics_active_squad_athletes');
+    localStorage.setItem('athletics_seed_data_purged_v3', 'true');
+  }
+
   restoreFromBackupPayload(payload: CloudBackupPayload): boolean {
     if (!this.isBrowser() || !payload) return false;
     try {
-      if (Array.isArray(payload.athletes)) {
-        this.setItem(STORAGE_KEYS.ATHLETES, payload.athletes);
-      }
-      if (Array.isArray(payload.assessments)) {
-        this.setItem(STORAGE_KEYS.ASSESSMENTS, payload.assessments);
-      }
-      if (Array.isArray(payload.competitions)) {
-        this.setItem(STORAGE_KEYS.COMPETITIONS, payload.competitions);
-      }
-      if (Array.isArray(payload.performances)) {
-        this.setItem(STORAGE_KEYS.PERFORMANCES, payload.performances);
-      }
-      if (Array.isArray(payload.trainingPlans)) {
-        this.setItem(STORAGE_KEYS.TRAINING_PLANS, payload.trainingPlans);
-      }
-      if (Array.isArray(payload.groups)) {
-        this.setItem(STORAGE_KEYS.GROUPS, payload.groups);
-      }
-      if (Array.isArray(payload.multiGroups)) {
-        this.setItem(STORAGE_KEYS.MULTI_GROUPS, payload.multiGroups);
-      }
+      this.setItem(STORAGE_KEYS.ATHLETES, Array.isArray(payload.athletes) ? payload.athletes : []);
+      this.setItem(STORAGE_KEYS.ASSESSMENTS, Array.isArray(payload.assessments) ? payload.assessments : []);
+      this.setItem(STORAGE_KEYS.COMPETITIONS, Array.isArray(payload.competitions) ? payload.competitions : []);
+      this.setItem(STORAGE_KEYS.PERFORMANCES, Array.isArray(payload.performances) ? payload.performances : []);
+      this.setItem(STORAGE_KEYS.TRAINING_PLANS, Array.isArray(payload.trainingPlans) ? payload.trainingPlans : []);
+      this.setItem(STORAGE_KEYS.GROUPS, Array.isArray(payload.groups) ? payload.groups : []);
+      this.setItem(STORAGE_KEYS.MULTI_GROUPS, Array.isArray(payload.multiGroups) ? payload.multiGroups : []);
+      localStorage.removeItem('athletics_active_squad_athletes');
       if (payload.scoringConfig) {
         this.setItem(STORAGE_KEYS.CONFIG, payload.scoringConfig);
       }
@@ -675,6 +712,7 @@ class LocalStorageDB {
       }
       if (payload.email) {
         this.setCoachEmail(payload.email);
+        this.saveWorkspaceToVault(payload.email, cloudCoachName);
       }
       this.setLastCloudSyncTime(payload.timestamp || new Date().toISOString());
       this.addAuditLog(
@@ -688,6 +726,86 @@ class LocalStorageDB {
       console.error('Error restoring cloud backup payload:', e);
       return false;
     }
+  }
+
+  resolveAndRestoreAccountData(
+    email: string,
+    coachName: string,
+    cloudBackup?: CloudBackupPayload | null
+  ): { athletes: AthleteProfile[]; needsCloudHeal: boolean } {
+    const cleanEmail = email.toLowerCase().trim();
+    const vault = this.getAccountVault(cleanEmail);
+
+    const cloudAthletesCount = cloudBackup?.athletes?.length ?? 0;
+    const vaultAthletesCount = vault?.athletes?.length ?? 0;
+    const cloudMs = cloudBackup?.timestamp ? Date.parse(cloudBackup.timestamp) || 0 : 0;
+    const vaultMs = vault?.timestamp ? Date.parse(vault.timestamp) || 0 : 0;
+    const adminMs = cloudBackup?.adminModifiedAt ? Date.parse(cloudBackup.adminModifiedAt) || 0 : 0;
+
+    // 1. If Admin explicitly modified/cleared data in Admin Console newer than local vault, honor Cloud
+    if (cloudBackup && adminMs > 0 && adminMs >= vaultMs) {
+      this.restoreFromBackupPayload({
+        ...cloudBackup,
+        coachName:
+          cloudBackup.coachName && cloudBackup.coachName !== 'Lead Coach'
+            ? cloudBackup.coachName
+            : coachName,
+      });
+      return { athletes: this.getAthletes(), needsCloudHeal: false };
+    }
+
+    // 2. Both Cloud & Local Vault have athletes -> prefer newer timestamp
+    if (cloudBackup && cloudAthletesCount > 0 && vault && vaultAthletesCount > 0) {
+      if (vaultMs > cloudMs) {
+        this.restoreFromBackupPayload({ ...vault, email: cleanEmail, coachName });
+        return { athletes: this.getAthletes(), needsCloudHeal: true };
+      }
+      this.restoreFromBackupPayload(cloudBackup);
+      return { athletes: this.getAthletes(), needsCloudHeal: false };
+    }
+
+    // 3. Cloud has athletes -> restore Cloud
+    if (cloudBackup && cloudAthletesCount > 0) {
+      this.restoreFromBackupPayload(cloudBackup);
+      return { athletes: this.getAthletes(), needsCloudHeal: false };
+    }
+
+    // 4. Cloud missed or returned an empty ping stub, while this email has athletes saved locally in Vault
+    if (vault && vaultAthletesCount > 0) {
+      this.restoreFromBackupPayload({
+        ...vault,
+        email: cleanEmail,
+        coachName: vault.coachName && vault.coachName !== 'Lead Coach' ? vault.coachName : coachName,
+      });
+      return { athletes: this.getAthletes(), needsCloudHeal: true };
+    }
+
+    // 5. Cloud exists with 0 athletes & no local athletes -> restore clean empty cloud profile
+    if (cloudBackup) {
+      this.restoreFromBackupPayload({
+        ...cloudBackup,
+        email: cleanEmail,
+        coachName:
+          cloudBackup.coachName && cloudBackup.coachName !== 'Lead Coach'
+            ? cloudBackup.coachName
+            : coachName,
+      });
+      return { athletes: this.getAthletes(), needsCloudHeal: false };
+    }
+
+    // 6. Fresh email with no existing cloud or vault data -> clean empty workspace (never inherit prior user's data)
+    this.clearWorkingWorkspace();
+    localStorage.setItem('athletics_active_coach', coachName);
+    this.setCoachEmail(cleanEmail);
+    const current = this.getCurrentUser();
+    this.setCurrentUser({
+      ...current,
+      fullName: coachName,
+      email: cleanEmail,
+      role: resolveUserRoleForEmail(cleanEmail),
+    });
+    this.saveWorkspaceToVault(cleanEmail, coachName);
+    return { athletes: [], needsCloudHeal: true };
   }
 
   async syncToCloud(
@@ -844,13 +962,11 @@ class LocalStorageDB {
   // Reset database back to clean empty state (0 dummy athletes)
   resetToSeed(): void {
     if (!this.isBrowser()) return;
-    localStorage.setItem(STORAGE_KEYS.ATHLETES, JSON.stringify([]));
-    localStorage.setItem(STORAGE_KEYS.ASSESSMENTS, JSON.stringify([]));
-    localStorage.setItem(STORAGE_KEYS.COMPETITIONS, JSON.stringify([]));
-    localStorage.setItem(STORAGE_KEYS.PERFORMANCES, JSON.stringify([]));
-    localStorage.setItem(STORAGE_KEYS.TRAINING_PLANS, JSON.stringify([]));
-    localStorage.removeItem('athletics_active_squad_athletes');
-    localStorage.setItem('athletics_seed_data_purged_v3', 'true');
+    this.clearWorkingWorkspace();
+    const activeEmail = this.getCoachEmail().toLowerCase().trim();
+    if (activeEmail && activeEmail.includes('@')) {
+      localStorage.removeItem(this.getVaultKey(activeEmail));
+    }
   }
 }
 

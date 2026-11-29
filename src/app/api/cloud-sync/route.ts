@@ -144,6 +144,7 @@ export async function POST(req: NextRequest) {
       accountStatus: isSystemAdminEmail(cleanEmail)
         ? 'active'
         : existing.backup?.accountStatus || payload.accountStatus || 'active',
+      adminModifiedAt: existing.backup?.adminModifiedAt ?? payload.adminModifiedAt,
       adminNotes: existing.backup?.adminNotes ?? payload.adminNotes,
       lastActiveZone: lastActiveZone || payload.lastActiveZone || existing.backup?.lastActiveZone,
       version: '1.0.0',

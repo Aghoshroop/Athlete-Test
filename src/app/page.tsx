@@ -181,20 +181,35 @@ export default function Home() {
       }
 
       if (effectiveEmail && effectiveEmail.includes('@')) {
-        db.recordLoginPing(
-          effectiveEmail,
-          savedCoach.trim(),
-          savedZone === 'multi_sports' ? 'multi_sports' : 'track_and_field'
-        )
-          .then((res) => {
-            if (res.suspended && !isSystemAdminEmail(effectiveEmail)) {
-              setSuspendedLockoutMessage(
-                res.message ||
-                  'Access suspended by System Administrator. Contact aviroopdeca@gmail.com to reactivate this account.'
-              );
-            }
-          })
-          .catch(() => {});
+        // Persist any local athletes already in browser into this email's vault + heal cloud
+        if (db.getAthletes().length > 0) {
+          db.saveWorkspaceToVault(effectiveEmail, savedCoach.trim());
+          db.syncToCloud(effectiveEmail, savedCoach.trim())
+            .then((res) => {
+              if (res.suspended && !isSystemAdminEmail(effectiveEmail)) {
+                setSuspendedLockoutMessage(
+                  res.message ||
+                    'Access suspended by System Administrator. Contact aviroopdeca@gmail.com to reactivate this account.'
+                );
+              }
+            })
+            .catch(() => {});
+        } else {
+          db.recordLoginPing(
+            effectiveEmail,
+            savedCoach.trim(),
+            savedZone === 'multi_sports' ? 'multi_sports' : 'track_and_field'
+          )
+            .then((res) => {
+              if (res.suspended && !isSystemAdminEmail(effectiveEmail)) {
+                setSuspendedLockoutMessage(
+                  res.message ||
+                    'Access suspended by System Administrator. Contact aviroopdeca@gmail.com to reactivate this account.'
+                );
+              }
+            })
+            .catch(() => {});
+        }
         if (isSystemAdminEmail(effectiveEmail)) {
           db.establishAdminSession(effectiveEmail).catch(() => {});
         }
@@ -267,11 +282,12 @@ export default function Home() {
     };
   }, [activeCoachName, activeZone, currentUser.email]);
 
-  const handleCompleteSplash = (coach: string, athleteIds: string[], org: string, coachEmail?: string) => {
+  const handleCompleteSplash = (coach: string, _athleteIds: string[], org: string, coachEmail?: string) => {
     const cleanEmail = (coachEmail || db.getCoachEmail() || '').trim().toLowerCase();
     setActiveCoachName(coach);
     setOrganizationName(org);
-    setActiveSquadAthleteIds(athleteIds.length > 0 ? athleteIds : null);
+    // Always show full restored roster for the logged-in account (never hide athletes behind stale filters)
+    setActiveSquadAthleteIds(null);
     setSuspendedLockoutMessage(null);
     if (cleanEmail) {
       db.setCoachEmail(cleanEmail);
@@ -288,11 +304,7 @@ export default function Home() {
     });
 
     localStorage.setItem('athletics_active_coach', coach);
-    if (athleteIds.length > 0) {
-      localStorage.setItem('athletics_active_squad_athletes', JSON.stringify(athleteIds));
-    } else {
-      localStorage.removeItem('athletics_active_squad_athletes');
-    }
+    localStorage.removeItem('athletics_active_squad_athletes');
     localStorage.setItem('athletics_has_seen_splash', 'true');
     localStorage.removeItem('wellperform_active_zone');
     localStorage.removeItem('wellperform_admin_panel');
@@ -316,16 +328,24 @@ export default function Home() {
   };
 
   const handleLogout = () => {
-    db.syncToCloud(
-      currentUser.email || undefined,
-      currentUser.fullName || activeCoachName || undefined
-    ).catch(() => {});
+    const logoutEmail = (currentUser.email || db.getCoachEmail() || '').trim().toLowerCase();
+    const logoutCoach = currentUser.fullName || activeCoachName || undefined;
+    if (logoutEmail && logoutEmail.includes('@')) {
+      db.saveWorkspaceToVault(logoutEmail, logoutCoach);
+      db.syncToCloud(logoutEmail, logoutCoach).catch(() => {});
+    }
     db.clearAdminSession().catch(() => {});
+    db.clearWorkingWorkspace();
     localStorage.removeItem('athletics_active_coach');
     localStorage.removeItem('athletics_has_seen_splash');
     localStorage.removeItem('wellperform_active_zone');
     localStorage.removeItem('wellperform_admin_panel');
+    setAthletes([]);
+    setAssessments([]);
+    setCompetitions([]);
+    setPerformances([]);
     setActiveCoachName('');
+    setActiveSquadAthleteIds(null);
     setActiveZone(null);
     setIsAdminPanelOpen(false);
     setSuspendedLockoutMessage(null);
@@ -727,6 +747,7 @@ export default function Home() {
               onUpdateAthlete={(updated) => {
                 setAthletes(db.getAthletes());
                 setSelectedAthlete(updated);
+                db.syncToCloud().catch(() => {});
               }}
               userRole={currentUser.role}
               theme={theme}

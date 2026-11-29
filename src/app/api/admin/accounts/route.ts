@@ -101,6 +101,7 @@ export async function PATCH(req: NextRequest) {
           ? body.coachName.trim()
           : prev.coachName,
       accountStatus: nextStatus,
+      adminModifiedAt: nowIso,
       adminNotes: typeof body.adminNotes === 'string' ? body.adminNotes : prev.adminNotes,
       athletes: Array.isArray(body.athletes) ? body.athletes : prev.athletes,
       assessments: Array.isArray(body.assessments) ? body.assessments : prev.assessments,

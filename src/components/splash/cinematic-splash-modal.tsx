@@ -171,10 +171,17 @@ function CinematicSplashContent({
       setIsCheckingCloud(true);
       try {
         const res = await db.fetchCloudBackup(clean);
+        const localVault = db.getAccountVault(clean);
         if (cancelled) return;
-        if (res.found && res.backup) {
-          setFoundCloudBackup(res.backup);
-          const remoteName = res.backup.coachName?.trim();
+
+        const effectiveBackup =
+          res.found && res.backup && ((res.backup.athletes?.length ?? 0) > 0 || !localVault?.athletes?.length)
+            ? res.backup
+            : localVault || (res.found ? res.backup : null);
+
+        if (effectiveBackup) {
+          setFoundCloudBackup(effectiveBackup);
+          const remoteName = effectiveBackup.coachName?.trim();
           const hasRealRemoteName = Boolean(remoteName && remoteName !== 'Lead Coach');
           if (hasRealRemoteName && remoteName) {
             setVerifiedCloudName(remoteName);
@@ -195,17 +202,17 @@ function CinematicSplashContent({
             setCorrectedNotice(null);
           }
 
-          const athCount = res.backup.stats?.athleteCount ?? res.backup.athletes?.length ?? 0;
-          const assCount = res.backup.stats?.assessmentCount ?? res.backup.assessments?.length ?? 0;
+          const athCount = effectiveBackup.stats?.athleteCount ?? effectiveBackup.athletes?.length ?? 0;
+          const assCount = effectiveBackup.stats?.assessmentCount ?? effectiveBackup.assessments?.length ?? 0;
           const isSuspended =
-            (res.accountStatus === 'suspended' || res.backup.accountStatus === 'suspended') &&
+            (res.accountStatus === 'suspended' || effectiveBackup.accountStatus === 'suspended') &&
             !isSystemAdminEmail(clean);
           setCloudMessage(
             isSuspended
               ? `Account Suspended: Access for ${clean} has been disabled by the System Administrator.`
               : hasRealRemoteName
               ? `Account Verified! Recognized Coach ${remoteName} (${clean}) with ${athCount} athletes & ${assCount} assessments. Data will restore automatically on entry.`
-              : `Account Recognized! Cloud backup found for ${clean} with ${athCount} athletes and ${assCount} assessments. All data will be restored automatically on entry.`
+              : `Account Recognized! Found saved profile for ${clean} with ${athCount} athletes and ${assCount} assessments. All data will be restored automatically on entry.`
           );
         } else {
           setFoundCloudBackup(null);
@@ -266,12 +273,13 @@ function CinematicSplashContent({
       return;
     }
 
-    const remoteName = backupToUse?.coachName?.trim();
+    const localVault = db.getAccountVault(trimmedEmail);
+    const remoteName = backupToUse?.coachName?.trim() || localVault?.coachName?.trim();
     const hasRealRemoteName = Boolean(remoteName && remoteName !== 'Lead Coach');
     let finalName = trimmedName;
 
-    // Auto-correct or auto-fill username from verified cloud Gmail profile
-    if (backupToUse && hasRealRemoteName && remoteName) {
+    // Auto-correct or auto-fill username from verified cloud/vault Gmail profile
+    if (hasRealRemoteName && remoteName) {
       finalName = remoteName;
       if (trimmedName !== remoteName) {
         coachNameRef.current = remoteName;
@@ -308,17 +316,12 @@ function CinematicSplashContent({
       db.clearAdminSession().catch(() => {});
     }
 
-    let restoredIds: string[] = athletes.map((a) => a.id);
+    const resolved = db.resolveAndRestoreAccountData(trimmedEmail, finalName, backupToUse);
+    const restoredIds = resolved.athletes.map((a) => a.id);
 
-    if (backupToUse) {
-      const needsNameUpgrade = !hasRealRemoteName && finalName !== 'Lead Coach';
-      const payloadToRestore = needsNameUpgrade
-        ? { ...backupToUse, coachName: finalName }
-        : backupToUse;
-      db.restoreFromBackupPayload(payloadToRestore);
-      if (payloadToRestore.athletes && payloadToRestore.athletes.length > 0) {
-        restoredIds = payloadToRestore.athletes.map((a) => a.id);
-      }
+    if (resolved.needsCloudHeal || !backupToUse) {
+      db.syncToCloud(trimmedEmail, finalName).catch(() => {});
+    } else {
       const ping = await db.recordLoginPing(trimmedEmail, finalName);
       if (ping.suspended && !isSystemAdminEmail(trimmedEmail)) {
         setErrorMessage(
@@ -326,21 +329,6 @@ function CinematicSplashContent({
         );
         return;
       }
-      if (needsNameUpgrade) {
-        localStorage.setItem('athletics_active_coach', finalName);
-        db.syncToCloud(trimmedEmail, finalName).catch(() => {});
-      }
-    } else {
-      // Persist coach identity BEFORE initial cloud sync so cloud stores the real name immediately
-      localStorage.setItem('athletics_active_coach', finalName);
-      const current = db.getCurrentUser();
-      db.setCurrentUser({
-        ...current,
-        fullName: finalName,
-        email: trimmedEmail,
-        role: resolveUserRoleForEmail(trimmedEmail),
-      });
-      db.syncToCloud(trimmedEmail, finalName).catch(() => {});
     }
 
     setIsDissolving(true);

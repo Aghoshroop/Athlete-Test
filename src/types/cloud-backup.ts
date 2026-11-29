@@ -23,6 +23,7 @@ export interface CloudBackupPayload {
   lastLoginAt?: string;
   firstSeenAt?: string;
   accountStatus?: CloudAccountStatus;
+  adminModifiedAt?: string;
   adminNotes?: string;
   lastActiveZone?: SportZone;
   version: string;
