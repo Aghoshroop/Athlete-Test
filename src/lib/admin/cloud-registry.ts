@@ -13,7 +13,11 @@ import { getAthleteZone } from '@/types/zone';
 
 export const ADMIN_SESSION_COOKIE = 'wp_admin_session';
 
-const memoryBackups: Record<string, CloudBackupPayload> = {};
+const globalForCloud = globalThis as unknown as {
+  __wellperformMemoryBackups?: Record<string, CloudBackupPayload>;
+};
+const memoryBackups: Record<string, CloudBackupPayload> =
+  (globalForCloud.__wellperformMemoryBackups ??= {});
 const DATA_DIR = path.join(process.cwd(), '.data');
 const LOCAL_BACKUP_FILE = path.join(DATA_DIR, 'cloud_backups.json');
 const UPSTASH_INDEX_KEY = 'athletics_admin:emails_index';

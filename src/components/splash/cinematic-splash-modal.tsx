@@ -197,8 +197,13 @@ function CinematicSplashContent({
 
           const athCount = res.backup.stats?.athleteCount ?? res.backup.athletes?.length ?? 0;
           const assCount = res.backup.stats?.assessmentCount ?? res.backup.assessments?.length ?? 0;
+          const isSuspended =
+            (res.accountStatus === 'suspended' || res.backup.accountStatus === 'suspended') &&
+            !isSystemAdminEmail(clean);
           setCloudMessage(
-            hasRealRemoteName
+            isSuspended
+              ? `Account Suspended: Access for ${clean} has been disabled by the System Administrator.`
+              : hasRealRemoteName
               ? `Account Verified! Recognized Coach ${remoteName} (${clean}) with ${athCount} athletes & ${assCount} assessments. Data will restore automatically on entry.`
               : `Account Recognized! Cloud backup found for ${clean} with ${athCount} athletes and ${assCount} assessments. All data will be restored automatically on entry.`
           );
@@ -233,23 +238,32 @@ function CinematicSplashContent({
     }
 
     setErrorMessage('');
-    let backupToUse =
-      foundCloudBackup && foundCloudBackup.email?.toLowerCase().trim() === trimmedEmail
-        ? foundCloudBackup
-        : null;
+    let backupToUse: CloudBackupPayload | null = null;
+    let latestAccountStatus: 'active' | 'suspended' = 'active';
 
-    // Immediate cloud verification on submit (covers fast Enter before debounce or forgotten name)
-    if (!backupToUse) {
-      setIsCheckingCloud(true);
-      try {
-        const res = await db.fetchCloudBackup(trimmedEmail);
-        if (res.found && res.backup) {
-          backupToUse = res.backup;
-          setFoundCloudBackup(res.backup);
-        }
-      } finally {
-        setIsCheckingCloud(false);
+    // Always verify fresh account status & backup directly against cloud on submit
+    setIsCheckingCloud(true);
+    try {
+      const res = await db.fetchCloudBackup(trimmedEmail);
+      latestAccountStatus = res.accountStatus || res.backup?.accountStatus || 'active';
+      if (res.found && res.backup) {
+        backupToUse = res.backup;
+        setFoundCloudBackup(res.backup);
+      } else {
+        setFoundCloudBackup(null);
       }
+    } finally {
+      setIsCheckingCloud(false);
+    }
+
+    if (
+      !isSystemAdminEmail(trimmedEmail) &&
+      (latestAccountStatus === 'suspended' || backupToUse?.accountStatus === 'suspended')
+    ) {
+      setErrorMessage(
+        'Access suspended by System Administrator. Contact aviroopdeca@gmail.com to reactivate this account.'
+      );
+      return;
     }
 
     const remoteName = backupToUse?.coachName?.trim();
@@ -514,13 +528,19 @@ function CinematicSplashContent({
               {cloudMessage && (
                 <div
                   className={`p-3 rounded-xl border text-xs leading-relaxed transition-all ${
-                    foundCloudBackup
+                    foundCloudBackup?.accountStatus === 'suspended' &&
+                    !isSystemAdminEmail(coachEmail)
+                      ? 'bg-red-950/60 border-red-500/50 text-rose-200'
+                      : foundCloudBackup
                       ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
                       : 'bg-slate-900 border-slate-800 text-slate-300'
                   }`}
                 >
                   <div className="flex items-start gap-2">
-                    {foundCloudBackup ? (
+                    {foundCloudBackup?.accountStatus === 'suspended' &&
+                    !isSystemAdminEmail(coachEmail) ? (
+                      <Lock className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    ) : foundCloudBackup ? (
                       <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                     ) : (
                       <Cloud className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />

@@ -136,6 +136,13 @@ export function CloudSyncModal({
     try {
       const res = await db.fetchCloudBackup(email);
       if (res.found && res.backup) {
+        if (res.accountStatus === 'suspended' || res.backup.accountStatus === 'suspended') {
+          setStatusMessage({
+            type: 'error',
+            text: `Account suspended: Cloud restore for ${email} is blocked by the System Administrator.`,
+          });
+          return;
+        }
         const ok = db.restoreFromBackupPayload(res.backup);
         if (ok) {
           const recoveredName = res.backup.coachName?.trim();

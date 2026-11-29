@@ -55,6 +55,8 @@ import {
   Zap,
   Layers,
   Palette,
+  LogOut,
+  RefreshCw,
 } from 'lucide-react';
 
 export default function Home() {
@@ -100,6 +102,9 @@ export default function Home() {
   const [activeZone, setActiveZone] = useState<SportZone | null>(null);
   // Exclusive Root Admin Panel state (only unlockable for aviroopdeca@gmail.com)
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
+  // Real-time suspended account lockout state
+  const [suspendedLockoutMessage, setSuspendedLockoutMessage] = useState<string | null>(null);
+  const [isCheckingLockStatus, setIsCheckingLockStatus] = useState(false);
 
   // Filter state
   const [filters, setFilters] = useState<DashboardFilterState>({
@@ -180,7 +185,16 @@ export default function Home() {
           effectiveEmail,
           savedCoach.trim(),
           savedZone === 'multi_sports' ? 'multi_sports' : 'track_and_field'
-        ).catch(() => {});
+        )
+          .then((res) => {
+            if (res.suspended && !isSystemAdminEmail(effectiveEmail)) {
+              setSuspendedLockoutMessage(
+                res.message ||
+                  'Access suspended by System Administrator. Contact aviroopdeca@gmail.com to reactivate this account.'
+              );
+            }
+          })
+          .catch(() => {});
         if (isSystemAdminEmail(effectiveEmail)) {
           db.establishAdminSession(effectiveEmail).catch(() => {});
         }
@@ -206,11 +220,59 @@ export default function Home() {
     }
   }, []);
 
+  // Real-time enforcement: detect account suspension across active sessions & sync calls
+  useEffect(() => {
+    const cleanEmail = (currentUser.email || '').trim().toLowerCase();
+    if (!activeCoachName || !cleanEmail.includes('@') || isSystemAdminEmail(cleanEmail)) {
+      return;
+    }
+
+    const handleSuspendedEvent = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ email?: string; message?: string }>).detail;
+      setSuspendedLockoutMessage(
+        detail?.message ||
+          'This account has been suspended by the System Administrator.'
+      );
+    };
+
+    const verifyAccountStatus = () => {
+      db.recordLoginPing(cleanEmail, activeCoachName, activeZone ?? undefined)
+        .then((res) => {
+          if (res.suspended) {
+            setSuspendedLockoutMessage(
+              res.message ||
+                'This account has been suspended by the System Administrator.'
+            );
+          } else if (res.success) {
+            setSuspendedLockoutMessage(null);
+          }
+        })
+        .catch(() => {});
+    };
+
+    const handleVisibility = () => {
+      if (!document.hidden) verifyAccountStatus();
+    };
+
+    window.addEventListener('wellperform-account-suspended', handleSuspendedEvent);
+    window.addEventListener('focus', verifyAccountStatus);
+    document.addEventListener('visibilitychange', handleVisibility);
+    const interval = setInterval(verifyAccountStatus, 15000);
+
+    return () => {
+      window.removeEventListener('wellperform-account-suspended', handleSuspendedEvent);
+      window.removeEventListener('focus', verifyAccountStatus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      clearInterval(interval);
+    };
+  }, [activeCoachName, activeZone, currentUser.email]);
+
   const handleCompleteSplash = (coach: string, athleteIds: string[], org: string, coachEmail?: string) => {
     const cleanEmail = (coachEmail || db.getCoachEmail() || '').trim().toLowerCase();
     setActiveCoachName(coach);
     setOrganizationName(org);
     setActiveSquadAthleteIds(athleteIds.length > 0 ? athleteIds : null);
+    setSuspendedLockoutMessage(null);
     if (cleanEmail) {
       db.setCoachEmail(cleanEmail);
     }
@@ -266,6 +328,7 @@ export default function Home() {
     setActiveCoachName('');
     setActiveZone(null);
     setIsAdminPanelOpen(false);
+    setSuspendedLockoutMessage(null);
     setSelectedAthlete(null);
     setReportModalAssessment(null);
     setAthleteToDelete(null);
@@ -463,6 +526,81 @@ export default function Home() {
   const upcomingReassessmentsCount = zoneAthletes.filter((a) => a.status === 'rehabilitation').length;
 
   const isSystemAdmin = isSystemAdminEmail(currentUser.email);
+
+  // Enforced Full-Screen Lockout Gate when System Administrator has suspended this account
+  if (!isSplashOpen && activeCoachName && !isSystemAdmin && suspendedLockoutMessage) {
+    return (
+      <>
+        <div className="min-h-[100dvh] bg-[#060609] text-white flex items-center justify-center p-4">
+          <div className="max-w-md w-full rounded-3xl bg-[#0e0f16] border border-red-500/45 shadow-[0_25px_70px_-10px_rgba(220,38,38,0.45)] p-6 sm:p-8 text-center space-y-5">
+            <div className="w-16 h-16 rounded-2xl bg-red-600/20 border border-red-500/40 text-rose-400 flex items-center justify-center mx-auto">
+              <ShieldAlert className="w-8 h-8" />
+            </div>
+
+            <div className="space-y-2">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-red-600 text-white font-black text-[10px] uppercase tracking-widest">
+                Account Suspended
+              </span>
+              <h1 className="text-xl sm:text-2xl font-black text-white">
+                Access Temporarily Disabled
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                {suspendedLockoutMessage}
+              </p>
+              <p className="text-[11px] font-mono text-slate-400 pt-1">
+                Account: {currentUser.email}
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={isCheckingLockStatus}
+                onClick={async () => {
+                  setIsCheckingLockStatus(true);
+                  try {
+                    const res = await db.recordLoginPing(
+                      currentUser.email,
+                      activeCoachName,
+                      activeZone ?? undefined
+                    );
+                    if (!res.suspended && res.success) {
+                      setSuspendedLockoutMessage(null);
+                    }
+                  } finally {
+                    setIsCheckingLockStatus(false);
+                  }
+                }}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isCheckingLockStatus ? 'animate-spin' : ''}`} />
+                <span>{isCheckingLockStatus ? 'Checking...' : 'Check Status'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white text-xs font-black transition cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Logout / Switch Account</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <CinematicSplashModal
+          isOpen={isSplashOpen}
+          onClose={() => setIsSplashOpen(false)}
+          athletes={athletes}
+          defaultCoachName=""
+          defaultOrganization={organizationName}
+          initialPhase={splashInitialPhase}
+          onComplete={handleCompleteSplash}
+          onAddNewAthlete={handleSaveAthlete}
+        />
+      </>
+    );
+  }
 
   // Exclusive Root Admin Command Center (Strictly visible and accessible ONLY to aviroopdeca@gmail.com)
   if (!isSplashOpen && activeCoachName && isSystemAdmin && isAdminPanelOpen) {

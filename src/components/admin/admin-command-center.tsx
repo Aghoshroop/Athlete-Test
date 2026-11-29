@@ -204,16 +204,45 @@ export function AdminCommandCenter({
   const maxAthletesPerAccount = Math.max(1, ...accounts.map((a) => a.athleteCount));
 
   const handleSaveAccountChanges = async (overridePayload?: {
+    targetEmail?: string;
     coachName?: string;
     accountStatus?: CloudAccountStatus;
     adminNotes?: string;
     athletes?: AthleteProfile[];
   }) => {
-    if (!selectedAccount) return;
+    const emailToUpdate = overridePayload?.targetEmail || selectedAccount?.email;
+    if (!emailToUpdate) return;
     setIsSaving(true);
     setStatusBanner(null);
 
+    const fallbackAthletesCount =
+      overridePayload?.athletes?.length ??
+      accounts.find((a) => a.email === emailToUpdate)?.athleteCount ??
+      0;
+
     try {
+      const bodyPayload: Record<string, unknown> = { email: emailToUpdate };
+      if (overridePayload?.coachName !== undefined) {
+        bodyPayload.coachName = overridePayload.coachName;
+      } else if (selectedAccount?.email === emailToUpdate) {
+        bodyPayload.coachName = draftCoachName;
+      }
+      if (overridePayload?.accountStatus !== undefined) {
+        bodyPayload.accountStatus = overridePayload.accountStatus;
+      } else if (selectedAccount?.email === emailToUpdate) {
+        bodyPayload.accountStatus = draftStatus;
+      }
+      if (overridePayload?.adminNotes !== undefined) {
+        bodyPayload.adminNotes = overridePayload.adminNotes;
+      } else if (selectedAccount?.email === emailToUpdate) {
+        bodyPayload.adminNotes = draftNotes;
+      }
+      if (overridePayload?.athletes !== undefined) {
+        bodyPayload.athletes = overridePayload.athletes;
+      } else if (selectedAccount?.email === emailToUpdate && !overridePayload?.targetEmail) {
+        bodyPayload.athletes = draftAthletes;
+      }
+
       const res = await fetch('/api/admin/accounts', {
         method: 'PATCH',
         credentials: 'include',
@@ -221,13 +250,7 @@ export function AdminCommandCenter({
           'Content-Type': 'application/json',
           'x-admin-email': adminEmail,
         },
-        body: JSON.stringify({
-          email: selectedAccount.email,
-          coachName: overridePayload?.coachName ?? draftCoachName,
-          accountStatus: overridePayload?.accountStatus ?? draftStatus,
-          adminNotes: overridePayload?.adminNotes ?? draftNotes,
-          athletes: overridePayload?.athletes ?? draftAthletes,
-        }),
+        body: JSON.stringify(bodyPayload),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -238,9 +261,19 @@ export function AdminCommandCenter({
         return;
       }
 
+      const updatedAcc = data.account as AdminAccountSummary | undefined;
+      if (updatedAcc?.accountStatus && selectedAccount?.email === emailToUpdate) {
+        setDraftStatus(updatedAcc.accountStatus);
+      }
+
       setStatusBanner({
         type: 'success',
-        text: `Updated cloud data for ${selectedAccount.email} (${(overridePayload?.athletes ?? draftAthletes).length} athletes).`,
+        text:
+          overridePayload?.accountStatus === 'suspended'
+            ? `Suspended ${emailToUpdate} immediately — sign-in and cloud sync are now blocked.`
+            : overridePayload?.accountStatus === 'active'
+            ? `Reactivated ${emailToUpdate} — access restored.`
+            : `Updated cloud data for ${emailToUpdate} (${updatedAcc?.athleteCount ?? fallbackAthletesCount} athletes).`,
       });
       await fetchAdminData(true);
       onLocalDataUpdated?.();
@@ -252,6 +285,16 @@ export function AdminCommandCenter({
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleQuickToggleStatus = async (acc: AdminAccountSummary) => {
+    if (isSystemAdminEmail(acc.email)) return;
+    const nextStatus: CloudAccountStatus =
+      acc.accountStatus === 'suspended' ? 'active' : 'suspended';
+    await handleSaveAccountChanges({
+      targetEmail: acc.email,
+      accountStatus: nextStatus,
+    });
   };
 
   const handleUpdateAthleteField = (
@@ -673,6 +716,36 @@ export function AdminCommandCenter({
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
+                          {!isSystemAdminEmail(acc.email) && (
+                            <button
+                              type="button"
+                              onClick={() => handleQuickToggleStatus(acc)}
+                              disabled={isSaving}
+                              className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-[11px] font-black border transition cursor-pointer disabled:opacity-50 ${
+                                acc.accountStatus === 'suspended'
+                                  ? 'bg-emerald-600/20 hover:bg-emerald-600/35 border-emerald-500/50 text-emerald-300'
+                                  : 'bg-red-950/60 hover:bg-red-600 border-red-500/40 text-rose-200 hover:text-white'
+                              }`}
+                              title={
+                                acc.accountStatus === 'suspended'
+                                  ? 'Reactivate account immediately'
+                                  : 'Suspend account immediately (blocks login & sync)'
+                              }
+                            >
+                              {acc.accountStatus === 'suspended' ? (
+                                <>
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>Reactivate</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Ban className="w-3.5 h-3.5" />
+                                  <span>Suspend</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => handleExportAccountJson(acc)}
@@ -994,28 +1067,41 @@ export function AdminCommandCenter({
 
                     {!isSystemAdminEmail(selectedAccount.email) && (
                       <div className="space-y-2">
-                        <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                          Account Access Status
-                        </label>
+                        <div className="flex items-center justify-between">
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                            Account Access Status
+                          </label>
+                          <span className="text-[10px] font-mono text-amber-300/80">
+                            Applies immediately
+                          </span>
+                        </div>
                         <div className="grid grid-cols-2 gap-2">
                           <button
                             type="button"
-                            onClick={() => setDraftStatus('active')}
-                            className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                            disabled={isSaving}
+                            onClick={() => {
+                              setDraftStatus('active');
+                              handleSaveAccountChanges({ accountStatus: 'active' });
+                            }}
+                            className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${
                               draftStatus === 'active'
                                 ? 'bg-emerald-600/20 border-emerald-500 text-emerald-300'
-                                : 'bg-[#06070c] border-slate-800 text-slate-400'
+                                : 'bg-[#06070c] border-slate-800 text-slate-400 hover:border-slate-700'
                             }`}
                           >
                             <Activity className="w-3.5 h-3.5" /> Active
                           </button>
                           <button
                             type="button"
-                            onClick={() => setDraftStatus('suspended')}
-                            className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                            disabled={isSaving}
+                            onClick={() => {
+                              setDraftStatus('suspended');
+                              handleSaveAccountChanges({ accountStatus: 'suspended' });
+                            }}
+                            className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${
                               draftStatus === 'suspended'
                                 ? 'bg-red-600/20 border-red-500 text-rose-300'
-                                : 'bg-[#06070c] border-slate-800 text-slate-400'
+                                : 'bg-[#06070c] border-slate-800 text-slate-400 hover:border-red-500/40 hover:text-rose-200'
                             }`}
                           >
                             <Ban className="w-3.5 h-3.5" /> Suspended

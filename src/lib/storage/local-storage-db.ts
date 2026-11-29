@@ -693,7 +693,7 @@ class LocalStorageDB {
   async syncToCloud(
     customEmail?: string,
     customCoachName?: string
-  ): Promise<{ success: boolean; message: string; provider?: string }> {
+  ): Promise<{ success: boolean; suspended?: boolean; message: string; provider?: string }> {
     const email = customEmail || this.getCoachEmail();
     if (!email || !email.includes('@')) {
       return { success: false, message: 'Valid Gmail address is required to sync to cloud.' };
@@ -707,6 +707,23 @@ class LocalStorageDB {
         body: JSON.stringify({ email, payload }),
       });
       const data: CloudSyncResponse = await res.json();
+      if (res.status === 403 || data.suspended) {
+        if (this.isBrowser()) {
+          window.dispatchEvent(
+            new CustomEvent('wellperform-account-suspended', {
+              detail: {
+                email: email.toLowerCase().trim(),
+                message: data.message || 'This account has been suspended by the System Administrator.',
+              },
+            })
+          );
+        }
+        return {
+          success: false,
+          suspended: true,
+          message: data.message || 'Account suspended by administrator.',
+        };
+      }
       if (data.success) {
         this.setLastCloudSyncTime(data.timestamp || new Date().toISOString());
         return { success: true, message: data.message, provider: data.provider };
@@ -776,9 +793,21 @@ class LocalStorageDB {
         }),
       });
       const data: CloudSyncResponse = await res.json();
+      const isSuspended = Boolean(data.suspended || res.status === 403);
+      if (isSuspended && this.isBrowser()) {
+        window.dispatchEvent(
+          new CustomEvent('wellperform-account-suspended', {
+            detail: {
+              email: email.toLowerCase().trim(),
+              message:
+                data.message || 'This account has been suspended by the System Administrator.',
+            },
+          })
+        );
+      }
       return {
         success: Boolean(data.success),
-        suspended: Boolean(data.suspended || res.status === 403),
+        suspended: isSuspended,
         message: data.message,
       };
     } catch {
