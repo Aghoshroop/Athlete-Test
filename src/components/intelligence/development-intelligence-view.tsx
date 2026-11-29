@@ -764,7 +764,7 @@ export function DevelopmentIntelligenceView({
                     currentAssessment={latestAssessment}
                     previousAssessment={previousAssessment}
                     bestAssessment={bestAssessment}
-                    theme="dark"
+                    theme={theme}
                   />
                 </div>
 

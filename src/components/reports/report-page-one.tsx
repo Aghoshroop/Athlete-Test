@@ -361,7 +361,10 @@ export function ReportPageOne({
             borderColor: isDarkPaper ? '#2a2a36' : '#e2e8f0',
           }}
         >
-          <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1 pb-2 border-b border-slate-100">
+          <div
+            className="flex flex-wrap items-center justify-between gap-1.5 mb-2 pb-2 border-b"
+            style={{ borderColor: isDarkPaper ? '#2a2a36' : '#f1f5f9' }}
+          >
             <h3
               className="font-black text-xs uppercase tracking-wider"
               style={{ color: theme.primary }}
@@ -371,14 +374,22 @@ export function ReportPageOne({
 
             {/* 7th Workable Norm Zones Legend on Page 1 */}
             {designConfig.showNormZones ? (
-              <div className="flex flex-wrap items-center gap-1 text-[9px] font-bold p-1 rounded-md border border-slate-200/80 bg-white/70">
-                <span className="px-1 rounded bg-slate-100 text-slate-700">&lt;50%</span>
-                <span className="px-1 rounded bg-amber-100 text-amber-900">50-74%</span>
-                <span className="px-1 rounded bg-teal-100 text-teal-900">75-89%</span>
-                <span className="px-1 rounded bg-emerald-100 text-emerald-900">90%+</span>
+              <div
+                className={`flex flex-wrap items-center gap-1 text-[9px] font-bold p-1 rounded-md border ${
+                  isDarkPaper
+                    ? 'border-slate-700/90 bg-slate-900/90'
+                    : 'border-slate-200/80 bg-white/80'
+                }`}
+              >
+                <span className={`px-1 rounded ${isDarkPaper ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-700'}`}>&lt;50%</span>
+                <span className={`px-1 rounded ${isDarkPaper ? 'bg-amber-950/80 text-amber-300' : 'bg-amber-100 text-amber-900'}`}>50-74%</span>
+                <span className={`px-1 rounded ${isDarkPaper ? 'bg-teal-950/80 text-teal-300' : 'bg-teal-100 text-teal-900'}`}>75-89%</span>
+                <span className={`px-1 rounded ${isDarkPaper ? 'bg-emerald-950/80 text-emerald-300' : 'bg-emerald-100 text-emerald-900'}`}>90%+</span>
               </div>
             ) : (
-              <span className="text-[10px] text-slate-500 font-medium">Percentile Ranks (0-100%)</span>
+              <span className={`text-[10px] font-medium ${isDarkPaper ? 'text-slate-400' : 'text-slate-500'}`}>
+                Percentile Ranks (0-100%)
+              </span>
             )}
           </div>
 
@@ -400,8 +411,11 @@ export function ReportPageOne({
             }}
           >
             <h3
-              className="font-black text-xs uppercase tracking-wider mb-2 pb-2 border-b border-slate-100 flex items-center justify-between"
-              style={{ color: theme.primary }}
+              className="font-black text-xs uppercase tracking-wider mb-2 pb-2 border-b flex items-center justify-between"
+              style={{
+                color: theme.primary,
+                borderColor: isDarkPaper ? '#2a2a36' : '#f1f5f9',
+              }}
             >
               <span>Evaluated Category Percentiles</span>
               <span className="text-[10px] text-slate-400 font-mono font-normal">
