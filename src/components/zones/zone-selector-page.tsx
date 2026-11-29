@@ -5,9 +5,11 @@ import Image from 'next/image';
 import { SportZone } from '@/types/zone';
 import {
   ArrowRight,
+  Crown,
   Layers,
   LogOut,
   Moon,
+  Shield,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -20,7 +22,9 @@ interface ZoneSelectorPageProps {
   coachEmail?: string;
   trackAthleteCount: number;
   multiAthleteCount: number;
+  isAdmin?: boolean;
   onSelectZone: (zone: SportZone) => void;
+  onOpenAdminPanel?: () => void;
   onLogout: () => void;
   theme?: 'bright' | 'dark';
   onToggleTheme?: () => void;
@@ -31,7 +35,9 @@ export function ZoneSelectorPage({
   coachEmail,
   trackAthleteCount,
   multiAthleteCount,
+  isAdmin = false,
   onSelectZone,
+  onOpenAdminPanel,
   onLogout,
   theme = 'bright',
   onToggleTheme,
@@ -108,13 +114,22 @@ export function ZoneSelectorPage({
         <div className="text-center max-w-2xl mx-auto space-y-3">
           <div
             className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider border ${
-              isBright
+              isAdmin
+                ? 'bg-amber-500/15 border-amber-500/50 text-amber-400'
+                : isBright
                 ? 'bg-red-50 border-red-200 text-red-700'
                 : 'bg-red-950/50 border-red-500/35 text-rose-300'
             }`}
           >
-            <ShieldCheck className="w-3.5 h-3.5 text-rose-500" />
-            <span>Signed in as {coachName || 'Lead Coach'}</span>
+            {isAdmin ? (
+              <Crown className="w-3.5 h-3.5 text-amber-400" />
+            ) : (
+              <ShieldCheck className="w-3.5 h-3.5 text-rose-500" />
+            )}
+            <span>
+              Signed in as {coachName || 'Lead Coach'}
+              {isAdmin ? ' • ROOT ADMIN' : ''}
+            </span>
           </div>
 
           <h1
@@ -130,6 +145,42 @@ export function ZoneSelectorPage({
             rosters, testing batteries, squad groups, and diagnostic reports so disciplines never mix.
           </p>
         </div>
+
+        {/* EXCLUSIVE ADMIN COMMAND PANEL CARD (STRICTLY ONLY FOR ROOT ADMIN EMAIL) */}
+        {isAdmin && onOpenAdminPanel && (
+          <button
+            type="button"
+            onClick={onOpenAdminPanel}
+            className="w-full text-left rounded-3xl p-5 sm:p-6 bg-gradient-to-r from-[#08090f] via-[#101320] to-[#08090f] border border-amber-500/50 hover:border-amber-400 shadow-[0_18px_50px_-10px_rgba(245,158,11,0.3)] hover:scale-[1.005] active:scale-[0.995] transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative overflow-hidden cursor-pointer"
+          >
+            <div className="flex items-start sm:items-center gap-4 min-w-0">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-yellow-500 text-slate-950 flex items-center justify-center shadow-lg shadow-amber-500/30 shrink-0">
+                <Shield className="w-6 h-6 stroke-[2.5]" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 font-black text-[10px] uppercase tracking-wider">
+                    Exclusive Admin Control
+                  </span>
+                  <span className="text-[11px] font-mono text-amber-300/90 truncate">
+                    {coachEmail}
+                  </span>
+                </div>
+                <h2 className="text-lg sm:text-xl font-black text-white">
+                  System Admin Command Center
+                </h2>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Monitor every recently signed-in coach email, active accounts, athlete dataset usage, and edit or suspend cloud accounts platform-wide.
+                </p>
+              </div>
+            </div>
+
+            <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shrink-0 self-start sm:self-center shadow-md">
+              <span>Open Admin Panel</span>
+              <ArrowRight className="w-4 h-4" />
+            </div>
+          </button>
+        )}
 
         {/* Two Dedicated Zone Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-7">

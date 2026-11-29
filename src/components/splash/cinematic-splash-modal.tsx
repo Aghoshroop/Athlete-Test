@@ -19,6 +19,7 @@ import {
 import { db } from '@/lib/storage/local-storage-db';
 import { CloudBackupPayload } from '@/types/cloud-backup';
 import { LegalDocumentsModal, LegalDocTab } from '@/components/legal/legal-documents-modal';
+import { isSystemAdminEmail, resolveUserRoleForEmail } from '@/lib/admin/admin-config';
 
 interface CinematicSplashModalProps {
   isOpen: boolean;
@@ -278,7 +279,20 @@ function CinematicSplashContent({
       return;
     }
 
+    if (backupToUse?.accountStatus === 'suspended' && !isSystemAdminEmail(trimmedEmail)) {
+      setErrorMessage(
+        'Access suspended by System Administrator. Contact support to reactivate this account.'
+      );
+      return;
+    }
+
     db.setCoachEmail(trimmedEmail);
+
+    if (isSystemAdminEmail(trimmedEmail)) {
+      await db.establishAdminSession(trimmedEmail);
+    } else {
+      db.clearAdminSession().catch(() => {});
+    }
 
     let restoredIds: string[] = athletes.map((a) => a.id);
 
@@ -291,6 +305,13 @@ function CinematicSplashContent({
       if (payloadToRestore.athletes && payloadToRestore.athletes.length > 0) {
         restoredIds = payloadToRestore.athletes.map((a) => a.id);
       }
+      const ping = await db.recordLoginPing(trimmedEmail, finalName);
+      if (ping.suspended && !isSystemAdminEmail(trimmedEmail)) {
+        setErrorMessage(
+          'Access suspended by System Administrator. Contact support to reactivate this account.'
+        );
+        return;
+      }
       if (needsNameUpgrade) {
         localStorage.setItem('athletics_active_coach', finalName);
         db.syncToCloud(trimmedEmail, finalName).catch(() => {});
@@ -299,7 +320,12 @@ function CinematicSplashContent({
       // Persist coach identity BEFORE initial cloud sync so cloud stores the real name immediately
       localStorage.setItem('athletics_active_coach', finalName);
       const current = db.getCurrentUser();
-      db.setCurrentUser({ ...current, fullName: finalName, email: trimmedEmail });
+      db.setCurrentUser({
+        ...current,
+        fullName: finalName,
+        email: trimmedEmail,
+        role: resolveUserRoleForEmail(trimmedEmail),
+      });
       db.syncToCloud(trimmedEmail, finalName).catch(() => {});
     }
 
@@ -575,9 +601,21 @@ function CinematicSplashContent({
               isDissolving ? 'opacity-0 scale-105 blur-lg' : 'opacity-100 scale-100 blur-0'
             }`}
           >
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-rose-950/60 border border-rose-500/40 text-[11px] font-mono tracking-[0.3em] text-rose-300 uppercase">
-              <ShieldCheck className="w-3.5 h-3.5 text-rose-400" />
-              <span>ACCESS AUTHORIZED</span>
+            <div
+              className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-mono tracking-[0.3em] uppercase border ${
+                isSystemAdminEmail(coachEmail)
+                  ? 'bg-amber-950/60 border-amber-500/50 text-amber-300'
+                  : 'bg-rose-950/60 border-rose-500/40 text-rose-300'
+              }`}
+            >
+              <ShieldCheck
+                className={`w-3.5 h-3.5 ${
+                  isSystemAdminEmail(coachEmail) ? 'text-amber-400' : 'text-rose-400'
+                }`}
+              />
+              <span>
+                {isSystemAdminEmail(coachEmail) ? 'ROOT ADMIN AUTHORIZED' : 'ACCESS AUTHORIZED'}
+              </span>
             </div>
 
             <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight uppercase">

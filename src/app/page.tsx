@@ -40,6 +40,8 @@ import { DevelopmentIntelligenceView } from '@/components/intelligence/developme
 import { CinematicSplashModal } from '@/components/splash/cinematic-splash-modal';
 import { CloudSyncModal } from '@/components/system/cloud-sync-modal';
 import { ZoneSelectorPage } from '@/components/zones/zone-selector-page';
+import { AdminCommandCenter } from '@/components/admin/admin-command-center';
+import { isSystemAdminEmail, resolveUserRoleForEmail } from '@/lib/admin/admin-config';
 
 import {
   Users,
@@ -96,6 +98,8 @@ export default function Home() {
 
   // Zone Navigation Gate State ('track_and_field' | 'multi_sports' | null for post-login Zone Selector)
   const [activeZone, setActiveZone] = useState<SportZone | null>(null);
+  // Exclusive Root Admin Panel state (only unlockable for aviroopdeca@gmail.com)
+  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
 
   // Filter state
   const [filters, setFilters] = useState<DashboardFilterState>({
@@ -108,7 +112,13 @@ export default function Home() {
   // Load database items & persisted theme on client mount
   useEffect(() => {
     const user = db.getCurrentUser();
-    setCurrentUser(user);
+    const effectiveEmail = (user.email || db.getCoachEmail() || '').trim().toLowerCase();
+    const resolvedUser: UserProfile = {
+      ...user,
+      email: effectiveEmail || user.email,
+      role: resolveUserRoleForEmail(effectiveEmail, user.role),
+    };
+    setCurrentUser(resolvedUser);
     setAthletes(db.getAthletes());
     setAssessments(db.getAssessments());
     setCompetitions(db.getCompetitions());
@@ -123,7 +133,12 @@ export default function Home() {
     const isOldHardcoded = savedCoach === 'Coach Rudra Roy' || savedCoach === 'Coach David Miller';
     if (savedCoach && savedCoach.trim() && !isOldHardcoded) {
       setActiveCoachName(savedCoach.trim());
-      setCurrentUser((prev) => ({ ...prev, fullName: savedCoach.trim() }));
+      setCurrentUser((prev) => ({
+        ...prev,
+        fullName: savedCoach.trim(),
+        email: effectiveEmail || prev.email,
+        role: resolveUserRoleForEmail(effectiveEmail || prev.email, prev.role),
+      }));
     } else {
       setActiveCoachName('');
       setIsSplashOpen(true);
@@ -149,10 +164,27 @@ export default function Home() {
 
     const hasSeenSplash = localStorage.getItem('athletics_has_seen_splash');
     const savedZone = localStorage.getItem('wellperform_active_zone');
+    const savedAdminOpen = localStorage.getItem('wellperform_admin_panel') === 'true';
+
     if (!hasSeenSplash || !savedCoach || !savedCoach.trim() || isOldHardcoded) {
       setIsSplashOpen(true);
-    } else if (savedZone === 'track_and_field' || savedZone === 'multi_sports') {
-      setActiveZone(savedZone);
+    } else {
+      if (savedAdminOpen && isSystemAdminEmail(effectiveEmail)) {
+        setIsAdminPanelOpen(true);
+      } else if (savedZone === 'track_and_field' || savedZone === 'multi_sports') {
+        setActiveZone(savedZone);
+      }
+
+      if (effectiveEmail && effectiveEmail.includes('@')) {
+        db.recordLoginPing(
+          effectiveEmail,
+          savedCoach.trim(),
+          savedZone === 'multi_sports' ? 'multi_sports' : 'track_and_field'
+        ).catch(() => {});
+        if (isSystemAdminEmail(effectiveEmail)) {
+          db.establishAdminSession(effectiveEmail).catch(() => {});
+        }
+      }
     }
 
     // Support PWA manifest shortcut deep-links (e.g. /?tab=fitness)
@@ -175,14 +207,20 @@ export default function Home() {
   }, []);
 
   const handleCompleteSplash = (coach: string, athleteIds: string[], org: string, coachEmail?: string) => {
+    const cleanEmail = (coachEmail || db.getCoachEmail() || '').trim().toLowerCase();
     setActiveCoachName(coach);
     setOrganizationName(org);
     setActiveSquadAthleteIds(athleteIds.length > 0 ? athleteIds : null);
-    if (coachEmail) {
-      db.setCoachEmail(coachEmail);
+    if (cleanEmail) {
+      db.setCoachEmail(cleanEmail);
     }
     setCurrentUser((prev) => {
-      const updated = { ...prev, fullName: coach, email: coachEmail || prev.email };
+      const updated: UserProfile = {
+        ...prev,
+        fullName: coach,
+        email: cleanEmail || prev.email,
+        role: resolveUserRoleForEmail(cleanEmail || prev.email),
+      };
       db.setCurrentUser(updated);
       return updated;
     });
@@ -195,6 +233,8 @@ export default function Home() {
     }
     localStorage.setItem('athletics_has_seen_splash', 'true');
     localStorage.removeItem('wellperform_active_zone');
+    localStorage.removeItem('wellperform_admin_panel');
+    setIsAdminPanelOpen(false);
     setActiveZone(null);
     setSelectedAthlete(null);
     setIsSplashOpen(false);
@@ -218,11 +258,14 @@ export default function Home() {
       currentUser.email || undefined,
       currentUser.fullName || activeCoachName || undefined
     ).catch(() => {});
+    db.clearAdminSession().catch(() => {});
     localStorage.removeItem('athletics_active_coach');
     localStorage.removeItem('athletics_has_seen_splash');
     localStorage.removeItem('wellperform_active_zone');
+    localStorage.removeItem('wellperform_admin_panel');
     setActiveCoachName('');
     setActiveZone(null);
+    setIsAdminPanelOpen(false);
     setSelectedAthlete(null);
     setReportModalAssessment(null);
     setAthleteToDelete(null);
@@ -231,6 +274,8 @@ export default function Home() {
   };
 
   const handleSelectZone = (zone: SportZone) => {
+    setIsAdminPanelOpen(false);
+    localStorage.removeItem('wellperform_admin_panel');
     setActiveZone(zone);
     localStorage.setItem('wellperform_active_zone', zone);
     setSelectedAthlete(null);
@@ -251,8 +296,19 @@ export default function Home() {
     setSelectedAthlete(null);
     setReportModalAssessment(null);
     setAthleteToDelete(null);
+    setIsAdminPanelOpen(false);
+    localStorage.removeItem('wellperform_admin_panel');
     setActiveZone(null);
     localStorage.removeItem('wellperform_active_zone');
+  };
+
+  const handleOpenAdminPanel = () => {
+    if (!isSystemAdminEmail(currentUser.email)) return;
+    setSelectedAthlete(null);
+    setReportModalAssessment(null);
+    setAthleteToDelete(null);
+    setIsAdminPanelOpen(true);
+    localStorage.setItem('wellperform_admin_panel', 'true');
   };
 
   const refreshData = () => {
@@ -406,6 +462,47 @@ export default function Home() {
   const personalBestsCount = zonePerformances.filter((p) => p.isPersonalBest).length;
   const upcomingReassessmentsCount = zoneAthletes.filter((a) => a.status === 'rehabilitation').length;
 
+  const isSystemAdmin = isSystemAdminEmail(currentUser.email);
+
+  // Exclusive Root Admin Command Center (Strictly visible and accessible ONLY to aviroopdeca@gmail.com)
+  if (!isSplashOpen && activeCoachName && isSystemAdmin && isAdminPanelOpen) {
+    return (
+      <>
+        <AdminCommandCenter
+          adminEmail={currentUser.email}
+          adminName={currentUser.fullName || activeCoachName}
+          onExitToZones={() => {
+            setIsAdminPanelOpen(false);
+            localStorage.removeItem('wellperform_admin_panel');
+          }}
+          onLogout={handleLogout}
+          onLocalDataUpdated={() => {
+            if (isSystemAdminEmail(currentUser.email)) {
+              db.fetchCloudBackup(currentUser.email).then((res) => {
+                if (res.found && res.backup) {
+                  db.restoreFromBackupPayload(res.backup);
+                }
+                refreshData();
+              });
+            } else {
+              refreshData();
+            }
+          }}
+        />
+        <CinematicSplashModal
+          isOpen={isSplashOpen}
+          onClose={() => setIsSplashOpen(false)}
+          athletes={athletes}
+          defaultCoachName=""
+          defaultOrganization={organizationName}
+          initialPhase={splashInitialPhase}
+          onComplete={handleCompleteSplash}
+          onAddNewAthlete={handleSaveAthlete}
+        />
+      </>
+    );
+  }
+
   // Post-login Zone Selector Gate (shown right after Coach logs in until they pick a Zone)
   if (!isSplashOpen && activeZone === null && activeCoachName) {
     return (
@@ -415,7 +512,9 @@ export default function Home() {
           coachEmail={currentUser.email}
           trackAthleteCount={trackAthletes.length}
           multiAthleteCount={multiAthletes.length}
+          isAdmin={isSystemAdmin}
           onSelectZone={handleSelectZone}
+          onOpenAdminPanel={isSystemAdmin ? handleOpenAdminPanel : undefined}
           onLogout={handleLogout}
           theme={theme}
           onToggleTheme={handleToggleTheme}
@@ -444,8 +543,10 @@ export default function Home() {
         activeZone={resolvedZone}
         trackCount={trackAthletes.length}
         multiCount={multiAthletes.length}
+        isAdmin={isSystemAdmin}
         onChangeZone={handleSelectZone}
         onOpenZoneSelector={handleOpenZoneSelector}
+        onOpenAdminPanel={isSystemAdmin ? handleOpenAdminPanel : undefined}
         onOpenTestingModal={() => setIsTestingModalOpen(true)}
         onOpenAthleteModal={() => setIsRegisterModalOpen(true)}
         onOpenCombinedReport={() => setIsCombinedReportOpen(true)}

@@ -19,6 +19,7 @@ import { createDefaultAssessmentForAthlete } from '../data/generate-athlete-asse
 import { ReportDesignConfig, DEFAULT_REPORT_DESIGN } from '@/types/report-design';
 import { AiTrainingPlan } from '@/types/ai-training-plan';
 import { CloudBackupPayload, CloudSyncResponse } from '@/types/cloud-backup';
+import { isSystemAdminEmail, resolveUserRoleForEmail } from '@/lib/admin/admin-config';
 
 const STORAGE_KEYS = {
   ATHLETES: 'athletics_intel_athletes_v1',
@@ -83,15 +84,22 @@ class LocalStorageDB {
       if (activeCoach && activeCoach.trim() && activeCoach !== 'Coach Rudra Roy' && activeCoach !== 'Coach David Miller') {
         user.fullName = activeCoach.trim();
       }
+      const coachEmail = this.getCoachEmail();
+      if (coachEmail && (!user.email || user.email === DEFAULT_CURRENT_USER.email)) {
+        user.email = coachEmail;
+      }
     }
+    const effectiveEmail = user.email || this.getCoachEmail();
+    user.role = resolveUserRoleForEmail(effectiveEmail, user.role);
     // Auto-migrate legacy coach identity from previous browser local storage
     if (user && (user.id === 'coach-david-miller' || user.fullName?.includes('David Miller') || user.fullName === 'Coach Rudra Roy')) {
       const activeCoach = this.isBrowser() ? localStorage.getItem('athletics_active_coach') : null;
       const cleanCoach = activeCoach && activeCoach !== 'Coach Rudra Roy' && activeCoach !== 'Coach David Miller' ? activeCoach : '';
       const migratedUser: UserProfile = {
         ...DEFAULT_CURRENT_USER,
+        email: effectiveEmail || DEFAULT_CURRENT_USER.email,
         fullName: cleanCoach,
-        role: user.role || 'COACH',
+        role: resolveUserRoleForEmail(effectiveEmail, user.role),
       };
       this.setItem(STORAGE_KEYS.CURRENT_USER, migratedUser);
       return migratedUser;
@@ -100,8 +108,12 @@ class LocalStorageDB {
   }
 
   setCurrentUser(user: UserProfile): void {
-    this.setItem(STORAGE_KEYS.CURRENT_USER, user);
-    this.addAuditLog('update', 'users' as any, user.id, `User switched profile to ${user.fullName} (${user.role})`);
+    const enforced: UserProfile = {
+      ...user,
+      role: resolveUserRoleForEmail(user.email || this.getCoachEmail(), user.role),
+    };
+    this.setItem(STORAGE_KEYS.CURRENT_USER, enforced);
+    this.addAuditLog('update', 'users' as any, enforced.id, `User switched profile to ${enforced.fullName} (${enforced.role})`);
   }
 
   // --- Clean Production Slate (0 Dummy Athletes) ---
@@ -708,7 +720,13 @@ class LocalStorageDB {
 
   async fetchCloudBackup(
     email: string
-  ): Promise<{ found: boolean; backup?: CloudBackupPayload; message?: string; provider?: string }> {
+  ): Promise<{
+    found: boolean;
+    backup?: CloudBackupPayload;
+    message?: string;
+    provider?: string;
+    accountStatus?: 'active' | 'suspended';
+  }> {
     if (!email || !email.includes('@')) {
       return { found: false, message: 'Please enter a valid Gmail address.' };
     }
@@ -719,12 +737,78 @@ class LocalStorageDB {
       });
       const data: CloudSyncResponse = await res.json();
       if (data.success && data.found && data.backup) {
-        return { found: true, backup: data.backup, provider: data.provider, message: data.message };
+        return {
+          found: true,
+          backup: data.backup,
+          provider: data.provider,
+          message: data.message,
+          accountStatus: data.accountStatus || data.backup.accountStatus || 'active',
+        };
       }
-      return { found: false, message: data.message || 'No backup found.' };
+      return {
+        found: false,
+        message: data.message || 'No backup found.',
+        accountStatus: data.accountStatus || 'active',
+      };
     } catch (e: any) {
       console.error('Cloud fetch exception:', e);
       return { found: false, message: e?.message || 'Network error looking up cloud backup.' };
+    }
+  }
+
+  async recordLoginPing(
+    email: string,
+    coachName?: string,
+    lastActiveZone?: SportZone
+  ): Promise<{ success: boolean; suspended?: boolean; message?: string }> {
+    if (!email || !email.includes('@')) {
+      return { success: false };
+    }
+    try {
+      const res = await fetch('/api/cloud-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: email.toLowerCase().trim(),
+          action: 'login_ping',
+          coachName,
+          lastActiveZone,
+        }),
+      });
+      const data: CloudSyncResponse = await res.json();
+      return {
+        success: Boolean(data.success),
+        suspended: Boolean(data.suspended || res.status === 403),
+        message: data.message,
+      };
+    } catch {
+      return { success: false };
+    }
+  }
+
+  async establishAdminSession(email: string): Promise<boolean> {
+    if (!isSystemAdminEmail(email)) return false;
+    try {
+      const res = await fetch('/api/admin/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ email: email.toLowerCase().trim() }),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async clearAdminSession(): Promise<void> {
+    try {
+      await fetch('/api/admin/session', {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+    } catch {
+      // Ignore
     }
   }
 

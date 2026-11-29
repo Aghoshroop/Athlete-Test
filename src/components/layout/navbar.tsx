@@ -24,6 +24,7 @@ import {
   ChevronDown,
   Layers,
   LayoutGrid,
+  Crown,
 } from 'lucide-react';
 import { usePwaInstall } from '@/components/pwa/pwa-install-context';
 import { ResetDatabaseModal } from '@/components/system/reset-database-modal';
@@ -33,8 +34,10 @@ interface NavbarProps {
   activeZone: SportZone;
   trackCount?: number;
   multiCount?: number;
+  isAdmin?: boolean;
   onChangeZone: (zone: SportZone) => void;
   onOpenZoneSelector?: () => void;
+  onOpenAdminPanel?: () => void;
   onOpenTestingModal?: () => void;
   onOpenAthleteModal?: () => void;
   onOpenCombinedReport?: () => void;
@@ -49,8 +52,10 @@ export function Navbar({
   activeZone,
   trackCount = 0,
   multiCount = 0,
+  isAdmin = false,
   onChangeZone,
   onOpenZoneSelector,
+  onOpenAdminPanel,
   onOpenTestingModal,
   onOpenAthleteModal,
   onOpenCombinedReport,
@@ -280,6 +285,19 @@ export function Navbar({
             <span>{isTrack ? 'Track' : 'Multi'}</span>
           </button>
 
+          {/* Exclusive Admin Console Shortcut (Strictly ONLY when Admin is signed in) */}
+          {isAdmin && onOpenAdminPanel && (
+            <button
+              type="button"
+              onClick={onOpenAdminPanel}
+              title="Open Root Admin Command Center"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-amber-400/50 bg-amber-500/15 hover:bg-amber-500 hover:text-slate-950 text-amber-300 text-[11px] font-black transition shrink-0 cursor-pointer"
+            >
+              <Crown className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden lg:inline">Admin</span>
+            </button>
+          )}
+
           {/* Compact Install App Pill (only when not already standalone) */}
           {!isStandalone && (
             <button
@@ -321,7 +339,13 @@ export function Navbar({
               className="inline-flex items-center gap-2 rounded-full border border-slate-700/80 bg-black/55 hover:border-rose-500/50 px-2.5 py-1 transition"
               title="Coach Profile, Cloud Sync & Tools"
             >
-              <div className="w-6 h-6 rounded-full bg-gradient-to-br from-red-500 to-rose-700 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+              <div
+                className={`w-6 h-6 rounded-full font-black text-[11px] flex items-center justify-center shrink-0 ${
+                  isAdmin
+                    ? 'bg-gradient-to-br from-amber-400 to-yellow-500 text-slate-950'
+                    : 'bg-gradient-to-br from-red-500 to-rose-700 text-white'
+                }`}
+              >
                 {coachInitials}
               </div>
               <span className="text-xs font-bold text-white max-w-[110px] truncate hidden lg:inline">
@@ -333,9 +357,32 @@ export function Navbar({
             {isAccountMenuOpen && (
               <div className="absolute right-0 mt-2.5 w-64 rounded-2xl bg-[#101018] border border-slate-700/80 shadow-2xl p-2 space-y-1 z-50 text-xs">
                 <div className="px-3 py-2 border-b border-slate-800">
-                  <div className="font-bold text-white truncate">{currentUser.fullName || 'Lead Coach'}</div>
+                  <div className="font-bold text-white truncate flex items-center gap-1.5">
+                    <span className="truncate">{currentUser.fullName || 'Lead Coach'}</span>
+                    {isAdmin && (
+                      <span className="px-1.5 py-0.2 rounded bg-amber-500 text-slate-950 text-[9px] font-black">
+                        ADMIN
+                      </span>
+                    )}
+                  </div>
                   <div className="text-[10px] text-slate-400 truncate">{currentUser.email}</div>
                 </div>
+
+                {isAdmin && onOpenAdminPanel && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAccountMenuOpen(false);
+                      onOpenAdminPanel();
+                    }}
+                    className="w-full px-3 py-2 rounded-xl flex items-center justify-between text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition"
+                  >
+                    <span className="flex items-center gap-2 font-black">
+                      <Crown className="w-4 h-4 text-amber-400" />
+                      System Admin Console
+                    </span>
+                  </button>
+                )}
 
                 {onOpenCloudSync && (
                   <button
@@ -457,6 +504,20 @@ export function Navbar({
               </button>
             )}
           </div>
+
+          {isAdmin && onOpenAdminPanel && (
+            <button
+              type="button"
+              onClick={() => {
+                closeMobileMenu();
+                onOpenAdminPanel();
+              }}
+              className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-md"
+            >
+              <Crown className="w-4 h-4" />
+              <span>Open Root Admin Console</span>
+            </button>
+          )}
 
           {/* Dedicated Change Zone Card */}
           <div className="grid grid-cols-2 gap-2">

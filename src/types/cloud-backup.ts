@@ -4,6 +4,7 @@ import { Competition, PerformanceRecord } from './athletics';
 import { ScoringConfiguration } from './benchmark';
 import { ReportDesignConfig } from './report-design';
 import { AiTrainingPlan } from './ai-training-plan';
+import { SportZone } from './zone';
 
 export interface CloudBackupStats {
   athleteCount: number;
@@ -13,10 +14,17 @@ export interface CloudBackupStats {
   groupCount: number;
 }
 
+export type CloudAccountStatus = 'active' | 'suspended';
+
 export interface CloudBackupPayload {
   email: string;
   coachName: string;
   timestamp: string;
+  lastLoginAt?: string;
+  firstSeenAt?: string;
+  accountStatus?: CloudAccountStatus;
+  adminNotes?: string;
+  lastActiveZone?: SportZone;
   version: string;
   athletes: AthleteProfile[];
   assessments: Assessment[];
@@ -35,6 +43,9 @@ export interface CloudSyncResponse {
   message: string;
   found?: boolean;
   coachName?: string;
+  role?: 'ADMIN' | 'COACH';
+  accountStatus?: CloudAccountStatus;
+  suspended?: boolean;
   backup?: CloudBackupPayload;
   timestamp?: string;
   provider?: string;

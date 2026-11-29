@@ -36,6 +36,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# local server runtime cloud backup storage
+/.data/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
