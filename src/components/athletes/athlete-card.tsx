@@ -1,7 +1,12 @@
 'use client';
 
 import React from 'react';
-import { AthleteProfile, calculateAge } from '@/types/athlete';
+import {
+  AthleteProfile,
+  calculateAge,
+  getCompetitionGroupMeta,
+  resolveAthleteCompetitionCategory,
+} from '@/types/athlete';
 import { Badge } from '@/components/ui/badge';
 import { User, Activity, Trophy, ChevronRight, Ruler, Weight, Trash2 } from 'lucide-react';
 
@@ -27,6 +32,9 @@ export function AthleteCard({
   const isBright = theme === 'bright';
   const age = calculateAge(athlete.dateOfBirth);
   const isMulti = athlete.sportZone === 'multi_sports';
+  const resolvedGroup = resolveAthleteCompetitionCategory(athlete);
+  const groupMeta = getCompetitionGroupMeta(resolvedGroup);
+  const isU20 = groupMeta.isJuniorU20;
 
   const statusVariantMap: Record<string, 'emerald' | 'yellow' | 'red' | 'blue' | 'gray'> = {
     active: 'emerald',
@@ -45,17 +53,33 @@ export function AthleteCard({
       }`}
     >
       <div>
-        {/* Top Row: Code & Status */}
+        {/* Top Row: Code, Group Category & Status */}
         <div className="flex items-center justify-between gap-2 mb-3">
-          <span
-            className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${
-              isBright
-                ? 'bg-slate-100 text-slate-700 border-slate-200'
-                : 'bg-slate-900 text-slate-300 border-slate-800'
-            }`}
-          >
-            {athlete.athleteCode}
-          </span>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span
+              className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${
+                isBright
+                  ? 'bg-slate-100 text-slate-700 border-slate-200'
+                  : 'bg-slate-900 text-slate-300 border-slate-800'
+              }`}
+            >
+              {athlete.athleteCode}
+            </span>
+            <span
+              className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                isU20
+                  ? isBright
+                    ? 'bg-amber-50 text-amber-700 border-amber-200'
+                    : 'bg-amber-950/60 text-amber-300 border-amber-800/80'
+                  : isBright
+                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                  : 'bg-indigo-950/60 text-indigo-300 border-indigo-800/80'
+              }`}
+              title={groupMeta.description}
+            >
+              {groupMeta.shortLabel}
+            </span>
+          </div>
           <Badge variant={statusVariantMap[athlete.status] ?? 'gray'} size="sm">
             {athlete.status.toUpperCase()}
           </Badge>
@@ -89,9 +113,9 @@ export function AthleteCard({
             >
               <span>{age} yrs</span>
               <span>•</span>
-              <span className="capitalize">{athlete.sex}</span>
+              <span className="font-medium">{groupMeta.label}</span>
               <span>•</span>
-              <span className="truncate max-w-[120px]">{athlete.trainingSquad}</span>
+              <span className="truncate max-w-[110px]">{athlete.trainingSquad}</span>
             </div>
           </div>
         </div>

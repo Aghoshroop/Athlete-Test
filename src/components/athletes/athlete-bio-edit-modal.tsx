@@ -1,9 +1,22 @@
 'use client';
 
 import React, { useState } from 'react';
-import { AthleteProfile, AthleteStatus, DominantSide, SexGroup, calculateAge } from '@/types/athlete';
+import {
+  ALL_COMPETITION_GROUPS,
+  AthleteProfile,
+  AthleteStatus,
+  COMPETITION_GROUPS_INFO,
+  CompetitionGroupCategory,
+  DominantSide,
+  SexGroup,
+  calculateAge,
+  getSexFromCompetitionCategory,
+  resolveAthleteCompetitionCategory,
+  suggestCompetitionCategory,
+} from '@/types/athlete';
 import { getAthleteZone, MULTI_SPORTS_CATALOG } from '@/types/zone';
 import { SEED_ATHLETICS_EVENTS } from '@/lib/data/seed-events';
+import { resolveEventCategoryParameters } from '@/lib/data/event-category-helpers';
 import { db } from '@/lib/storage/local-storage-db';
 import { X, UserCheck, AlertCircle, Save, Sparkles, User, Calendar, MapPin, Trophy, Shield } from 'lucide-react';
 
@@ -23,7 +36,11 @@ export function AthleteBioEditModal({
   const [fullName, setFullName] = useState(athlete.fullName);
   const [athleteCode, setAthleteCode] = useState(athlete.athleteCode);
   const [dateOfBirth, setDateOfBirth] = useState(athlete.dateOfBirth);
-  const [sex, setSex] = useState<SexGroup>(athlete.sex);
+  const [competitionCategory, setCompetitionCategory] = useState<CompetitionGroupCategory>(() =>
+    resolveAthleteCompetitionCategory(athlete)
+  );
+  const sex: SexGroup = getSexFromCompetitionCategory(competitionCategory);
+  const activeGroupMeta = COMPETITION_GROUPS_INFO[competitionCategory];
   const [club, setClub] = useState(athlete.club || 'National Athletics High Performance Centre');
   const [coachName, setCoachName] = useState(() => {
     if (athlete.coachName) return athlete.coachName;
@@ -113,6 +130,7 @@ export function AthleteBioEditModal({
       athleteCode: athleteCode.trim(),
       dateOfBirth,
       sex,
+      competitionCategory,
       club,
       coachName,
       trainingSquad: trainingSquad.trim(),
@@ -236,32 +254,40 @@ export function AthleteBioEditModal({
               </div>
 
               <div>
-                <label className="block text-slate-300 font-semibold mb-1">
-                  Biological Sex *
-                </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-slate-300 font-semibold">
+                    Competition Group Category *
+                  </label>
                   <button
                     type="button"
-                    onClick={() => setSex('male')}
-                    className={`py-2 px-3 rounded-lg border font-bold transition text-center ${
-                      sex === 'male'
-                        ? 'bg-red-600 border-red-500 text-white shadow-xs'
-                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-                    }`}
+                    onClick={() => setCompetitionCategory(suggestCompetitionCategory(sex, dateOfBirth))}
+                    className="text-[10px] text-rose-400 hover:underline font-semibold"
                   >
-                    Male (M)
+                    Suggest from DOB ({calculatedAge}y)
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setSex('female')}
-                    className={`py-2 px-3 rounded-lg border font-bold transition text-center ${
-                      sex === 'female'
-                        ? 'bg-red-600 border-red-500 text-white shadow-xs'
-                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    Female (F)
-                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {ALL_COMPETITION_GROUPS.map((grp) => {
+                    const info = COMPETITION_GROUPS_INFO[grp];
+                    const selected = competitionCategory === grp;
+                    return (
+                      <button
+                        key={grp}
+                        type="button"
+                        onClick={() => setCompetitionCategory(grp)}
+                        className={`py-2 px-2.5 rounded-lg border font-bold text-[11px] transition text-left ${
+                          selected
+                            ? 'bg-red-600 border-red-500 text-white shadow-xs'
+                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        <div className="truncate">{info.label}</div>
+                        <div className={`text-[9px] font-normal ${selected ? 'text-rose-100' : 'text-slate-500'}`}>
+                          {info.ageRule}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -322,40 +348,28 @@ export function AthleteBioEditModal({
                     ))}
                   </select>
 
-                  {/* Gender-Specific Parameter Preview */}
-                  {selectedPrimaryEvent && (
-                    <div className="mt-2 p-2 bg-slate-950 border border-slate-800 rounded-lg text-[11px] text-slate-300 space-y-1">
-                      <div className="flex items-center justify-between font-semibold text-slate-200">
-                        <span>Parameters for {sex === 'male' ? 'Men' : 'Women'}:</span>
-                        <span className="text-[10px] text-rose-400 uppercase font-mono">{selectedPrimaryEvent.category}</span>
+                  {/* Category-Specific Parameter Preview */}
+                  {selectedPrimaryEvent && (() => {
+                    const catParams = resolveEventCategoryParameters(selectedPrimaryEvent, competitionCategory);
+                    if (!catParams) return null;
+                    return (
+                      <div className="mt-2 p-2 bg-slate-950 border border-slate-800 rounded-lg text-[11px] text-slate-300 space-y-1">
+                        <div className="flex items-center justify-between font-semibold text-slate-200">
+                          <span>Parameters for {activeGroupMeta.label}:</span>
+                          <span className="text-[10px] text-rose-400 uppercase font-mono">{selectedPrimaryEvent.category}</span>
+                        </div>
+                        {catParams.implementSpec && (
+                          <p><strong className="text-slate-400">Implement:</strong> {catParams.implementSpec}</p>
+                        )}
+                        {catParams.hurdleHeightM && (
+                          <p><strong className="text-slate-400">Hurdles:</strong> {catParams.hurdleHeightM}m ({catParams.barrierCount || 10} barriers) {catParams.hurdleSpacing && `• ${catParams.hurdleSpacing}`}</p>
+                        )}
+                        {catParams.worldRecord && (
+                          <p><strong className="text-slate-400">WR:</strong> {catParams.worldRecord.mark} ({catParams.worldRecord.athlete})</p>
+                        )}
                       </div>
-                      {sex === 'male' ? (
-                        <>
-                          {selectedPrimaryEvent.genderParameters?.male?.implementSpec && (
-                            <p><strong className="text-slate-400">Implement:</strong> {selectedPrimaryEvent.genderParameters.male.implementSpec}</p>
-                          )}
-                          {selectedPrimaryEvent.genderParameters?.male?.hurdleHeightM && (
-                            <p><strong className="text-slate-400">Hurdles:</strong> {selectedPrimaryEvent.genderParameters.male.hurdleHeightM}m ({selectedPrimaryEvent.genderParameters.male.barrierCount || 10} barriers) {selectedPrimaryEvent.genderParameters.male.hurdleSpacing && `• ${selectedPrimaryEvent.genderParameters.male.hurdleSpacing}`}</p>
-                          )}
-                          {selectedPrimaryEvent.genderParameters?.male?.worldRecord && (
-                            <p><strong className="text-slate-400">WR:</strong> {selectedPrimaryEvent.genderParameters.male.worldRecord.mark} ({selectedPrimaryEvent.genderParameters.male.worldRecord.athlete})</p>
-                          )}
-                        </>
-                      ) : (
-                        <>
-                          {selectedPrimaryEvent.genderParameters?.female?.implementSpec && (
-                            <p><strong className="text-slate-400">Implement:</strong> {selectedPrimaryEvent.genderParameters.female.implementSpec}</p>
-                          )}
-                          {selectedPrimaryEvent.genderParameters?.female?.hurdleHeightM && (
-                            <p><strong className="text-slate-400">Hurdles:</strong> {selectedPrimaryEvent.genderParameters.female.hurdleHeightM}m ({selectedPrimaryEvent.genderParameters.female.barrierCount || 10} barriers) {selectedPrimaryEvent.genderParameters.female.hurdleSpacing && `• ${selectedPrimaryEvent.genderParameters.female.hurdleSpacing}`}</p>
-                          )}
-                          {selectedPrimaryEvent.genderParameters?.female?.worldRecord && (
-                            <p><strong className="text-slate-400">WR:</strong> {selectedPrimaryEvent.genderParameters.female.worldRecord.mark} ({selectedPrimaryEvent.genderParameters.female.worldRecord.athlete})</p>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  )}
+                    );
+                  })()}
                 </div>
               )}
 

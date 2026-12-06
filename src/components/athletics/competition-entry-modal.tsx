@@ -1,10 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import { AthleteProfile } from '@/types/athlete';
+import {
+  ALL_COMPETITION_GROUPS,
+  AthleteProfile,
+  COMPETITION_GROUPS_INFO,
+  CompetitionGroupCategory,
+  resolveAthleteCompetitionCategory,
+} from '@/types/athlete';
 import { Competition, PerformanceRecord, TimingMethod, WindLegalStatus } from '@/types/athletics';
 import { SEED_ATHLETICS_EVENTS } from '@/lib/data/seed-events';
-import { calculateWorldAthleticsPoints } from '@/lib/scoring/wa-points';
+import { evaluateCategoryPerformance } from '@/lib/scoring/wa-points';
 import { X, Trophy, Check, Plus, Trash2, Wind } from 'lucide-react';
 
 interface CompetitionEntryModalProps {
@@ -28,6 +34,7 @@ export function CompetitionEntryModal({
   const [competitionId, setCompetitionId] = useState(competitions[0]?.id || '');
   const [eventId, setEventId] = useState(SEED_ATHLETICS_EVENTS[0]?.id || 'evt-100m');
   const [date, setDate] = useState('2024-10-15');
+  const [categoryOverride, setCategoryOverride] = useState<CompetitionGroupCategory | null>(null);
   const [round, setRound] = useState<'heats' | 'semifinal' | 'final'>('final');
   const [position, setPosition] = useState(1);
 
@@ -57,6 +64,8 @@ export function CompetitionEntryModal({
   const selectedAthlete = athletes.find((a) => a.id === athleteId);
   const selectedCompetition = competitions.find((c) => c.id === competitionId);
   const selectedEvent = SEED_ATHLETICS_EVENTS.find((e) => e.id === eventId);
+  const resolvedCategory: CompetitionGroupCategory =
+    categoryOverride ?? resolveAthleteCompetitionCategory(selectedAthlete, date);
 
   const isTrack = selectedEvent?.category === 'track';
 
@@ -64,14 +73,16 @@ export function CompetitionEntryModal({
   const isWindAssisted = !isNaN(windNum) && windNum > 2.0;
   const windLegalStatus: WindLegalStatus = isWindAssisted ? 'wind_assisted' : !isNaN(windNum) ? 'legal' : 'nwi';
 
-  // Calculate live WA Points
+  // Calculate live category-wise WA Points, Percentile & Tier
   const rawMark = isTrack ? parseFloat(timeSeconds) || 0 : Math.max(0, ...attempts.filter((a) => a.isValid).map((a) => a.result));
-  const waResult = calculateWorldAthleticsPoints(
+  const categoryEval = evaluateCategoryPerformance(
     selectedEvent?.code ?? '100m',
     rawMark,
-    selectedAthlete?.sex ?? 'male',
-    !isNaN(windNum) ? windNum : undefined
+    resolvedCategory,
+    !isNaN(windNum) ? windNum : undefined,
+    isTrack ? timingMethod : 'FAT'
   );
+  const resolvedParams = categoryEval.resolvedParameters;
 
   const handleAddFieldAttempt = () => {
     setAttempts((prev) => [
@@ -113,9 +124,14 @@ export function CompetitionEntryModal({
       windReading: !isNaN(windNum) ? windNum : undefined,
       windLegalStatus,
       timingMethod,
-      isLegalForRecords: !isWindAssisted,
-      worldAthleticsPoints: waResult.points,
-      waTableVersion: waResult.tableVersion,
+      isLegalForRecords: !isWindAssisted && categoryEval.isLegalForPoints,
+      worldAthleticsPoints: categoryEval.waPoints,
+      waTableVersion: categoryEval.tableVersion,
+      competitionCategory: resolvedCategory,
+      categoryPerformanceTier: categoryEval.categoryTier,
+      categoryPercentile: categoryEval.categoryPercentile,
+      implementWeightKg: resolvedParams?.implementWeightKg,
+      hurdleHeightM: resolvedParams?.hurdleHeightM,
       isPersonalBest,
       isSeasonBest,
       notes,
@@ -153,7 +169,10 @@ export function CompetitionEntryModal({
               <label className="block text-xs font-semibold text-slate-700 mb-1">Athlete</label>
               <select
                 value={athleteId}
-                onChange={(e) => setAthleteId(e.target.value)}
+                onChange={(e) => {
+                  setAthleteId(e.target.value);
+                  setCategoryOverride(null);
+                }}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-red-500 font-semibold"
               >
                 {athletes.map((a) => (
@@ -180,6 +199,51 @@ export function CompetitionEntryModal({
             </div>
           </div>
 
+          {/* Competition Group Category Selection */}
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-semibold text-slate-700">
+                Competition Group Category *
+              </label>
+              <span className="text-[10px] font-semibold text-slate-500">
+                {categoryOverride ? (
+                  <button
+                    type="button"
+                    onClick={() => setCategoryOverride(null)}
+                    className="text-red-600 hover:underline font-bold"
+                  >
+                    Reset to Athlete Group
+                  </button>
+                ) : (
+                  'Auto-matched from Athlete Profile'
+                )}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {ALL_COMPETITION_GROUPS.map((grp) => {
+                const info = COMPETITION_GROUPS_INFO[grp];
+                const isSelected = resolvedCategory === grp;
+                return (
+                  <button
+                    key={grp}
+                    type="button"
+                    onClick={() => setCategoryOverride(grp)}
+                    className={`px-2 py-1.5 rounded-lg border text-left transition ${
+                      isSelected
+                        ? 'bg-red-600 border-red-600 text-white shadow-xs'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="text-[11px] font-bold leading-tight">{info.label}</div>
+                    <div className={`text-[9px] ${isSelected ? 'text-rose-100' : 'text-slate-400'}`}>
+                      {info.ageRule}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Event & Date */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
@@ -196,37 +260,21 @@ export function CompetitionEntryModal({
                 ))}
               </select>
 
-              {/* Event Gender-Specific Parameters Badge */}
-              {selectedEvent && (
+              {/* Event Category-Specific Parameters Badge */}
+              {selectedEvent && resolvedParams && (
                 <div className="mt-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1">
                   <div className="flex items-center justify-between text-slate-700 font-semibold">
-                    <span>Technical Parameters ({selectedAthlete?.sex === 'female' ? 'Women' : 'Men'}):</span>
+                    <span>Technical Parameters ({categoryEval.categoryLabel}):</span>
                     <span className="text-[10px] font-mono text-red-600 font-bold uppercase">{selectedEvent.category}</span>
                   </div>
-                  {selectedAthlete?.sex === 'female' ? (
-                    <>
-                      {selectedEvent.genderParameters?.female?.implementSpec && (
-                        <p className="text-slate-600"><span className="font-semibold text-slate-800">Implement:</span> {selectedEvent.genderParameters.female.implementSpec}</p>
-                      )}
-                      {selectedEvent.genderParameters?.female?.hurdleHeightM && (
-                        <p className="text-slate-600"><span className="font-semibold text-slate-800">Hurdles:</span> {selectedEvent.genderParameters.female.hurdleHeightM}m ({selectedEvent.genderParameters.female.barrierCount || 10} barriers)</p>
-                      )}
-                      {selectedEvent.genderParameters?.female?.worldRecord && (
-                        <p className="text-slate-600"><span className="font-semibold text-slate-800">World Record:</span> {selectedEvent.genderParameters.female.worldRecord.mark} ({selectedEvent.genderParameters.female.worldRecord.athlete})</p>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      {selectedEvent.genderParameters?.male?.implementSpec && (
-                        <p className="text-slate-600"><span className="font-semibold text-slate-800">Implement:</span> {selectedEvent.genderParameters.male.implementSpec}</p>
-                      )}
-                      {selectedEvent.genderParameters?.male?.hurdleHeightM && (
-                        <p className="text-slate-600"><span className="font-semibold text-slate-800">Hurdles:</span> {selectedEvent.genderParameters.male.hurdleHeightM}m ({selectedEvent.genderParameters.male.barrierCount || 10} barriers)</p>
-                      )}
-                      {selectedEvent.genderParameters?.male?.worldRecord && (
-                        <p className="text-slate-600"><span className="font-semibold text-slate-800">World Record:</span> {selectedEvent.genderParameters.male.worldRecord.mark} ({selectedEvent.genderParameters.male.worldRecord.athlete})</p>
-                      )}
-                    </>
+                  {resolvedParams.implementSpec && (
+                    <p className="text-slate-600"><span className="font-semibold text-slate-800">Implement:</span> {resolvedParams.implementSpec}</p>
+                  )}
+                  {resolvedParams.hurdleHeightM && (
+                    <p className="text-slate-600"><span className="font-semibold text-slate-800">Hurdles:</span> {resolvedParams.hurdleHeightM}m ({resolvedParams.barrierCount || 10} barriers)</p>
+                  )}
+                  {resolvedParams.worldRecord && (
+                    <p className="text-slate-600"><span className="font-semibold text-slate-800">{resolvedCategory.startsWith('junior') ? 'U20 World Record:' : 'World Record:'}</span> {resolvedParams.worldRecord.mark} ({resolvedParams.worldRecord.athlete})</p>
                   )}
                 </div>
               )}
@@ -342,16 +390,32 @@ export function CompetitionEntryModal({
             </div>
           )}
 
-          {/* World Athletics Points Live Box */}
-          <div className="p-3 bg-slate-900 text-white rounded-xl flex items-center justify-between">
-            <div>
-              <div className="text-[10px] font-semibold text-slate-400 uppercase">Calculated World Athletics Points</div>
-              <div className="text-2xl font-black text-rose-400">{waResult.points} pts</div>
+          {/* World Athletics Points & Category Grading Live Box */}
+          <div className="p-3.5 bg-slate-900 text-white rounded-xl space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-[10px] font-semibold text-slate-400 uppercase">
+                  {categoryEval.categoryLabel} • WA Points
+                </div>
+                <div className="text-2xl font-black text-rose-400">{categoryEval.waPoints} pts</div>
+              </div>
+              <div className="text-right">
+                <span className={`text-xs font-bold px-2 py-0.5 rounded ${categoryEval.isLegalForPoints ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}`}>
+                  {categoryEval.isLegalForPoints ? 'Record Legal' : 'Wind Assisted (>+2.0)'}
+                </span>
+              </div>
             </div>
-            <div className="text-right">
-              <span className={`text-xs font-bold px-2 py-0.5 rounded ${waResult.isLegalForPoints ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}`}>
-                {waResult.isLegalForPoints ? 'Record Legal' : 'Wind Assisted (>+2.0)'}
-              </span>
+            <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs">
+              <div>
+                <span className="text-[10px] text-slate-400 uppercase block font-bold">Category Standing</span>
+                <span className="font-bold text-amber-300">{categoryEval.categoryTier}</span>
+              </div>
+              <div className="text-right">
+                <span className="text-[10px] text-slate-400 uppercase block font-bold">Category Percentile</span>
+                <span className="font-black text-white">
+                  {categoryEval.categoryPercentile > 0 ? `${categoryEval.categoryPercentile.toFixed(1)}%` : '—'}
+                </span>
+              </div>
             </div>
           </div>
 

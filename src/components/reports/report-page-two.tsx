@@ -11,6 +11,7 @@ import {
 } from '@/types/report-design';
 import { FITNESS_CATEGORIES_INFO, FitnessCategory } from '@/types/fitness';
 import { EVALUATION_STANDARDS_INFO, EvaluationStandard } from '@/types/benchmark';
+import { getCompetitionGroupMeta, resolveAthleteCompetitionCategory } from '@/types/athlete';
 import { Scale, FileText, BarChart3, BookOpen, Activity, Zap } from 'lucide-react';
 
 interface ReportPageTwoProps {
@@ -184,10 +185,21 @@ function ScorecardLayout({
           {(() => {
             const activeStd = assessment.evaluationStandard || 'indian_national';
             const stdInfo = EVALUATION_STANDARDS_INFO[activeStd];
+            const resolvedCategory = resolveAthleteCompetitionCategory(
+              {
+                sex: assessment.sex,
+                competitionCategory: assessment.competitionCategory,
+              },
+              assessment.assessmentDate
+            );
+            const groupMeta = getCompetitionGroupMeta(resolvedCategory);
             return (
-              <div className="mt-1 flex items-center sm:justify-end gap-1">
+              <div className="mt-1 flex flex-wrap items-center sm:justify-end gap-1">
                 <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 border border-amber-500/30">
                   {stdInfo.flag} {stdInfo.shortLabel}
+                </span>
+                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-600 border border-indigo-500/30">
+                  {groupMeta.label}
                 </span>
               </div>
             );

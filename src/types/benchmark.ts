@@ -1,4 +1,4 @@
-import { SexGroup } from './athlete';
+import { CompetitionGroupCategory, SexGroup } from './athlete';
 import { EventGroup } from './athletics';
 
 export type BenchmarkStatus = 'valid' | 'limited' | 'none';
@@ -97,6 +97,7 @@ export interface NormSource {
   sampleSize: number;
   ageRange: [number, number];
   sexGroups: SexGroup[];
+  competitionGroups?: CompetitionGroupCategory[];
   applicableEventGroups?: EventGroup[];
   countryOrRegion: string;
   testProtocolSummary: string;

@@ -1,8 +1,20 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { AthleteProfile, AthleteStatus, DominantSide, SexGroup, calculateAge } from '@/types/athlete';
+import {
+  ALL_COMPETITION_GROUPS,
+  AthleteProfile,
+  AthleteStatus,
+  COMPETITION_GROUPS_INFO,
+  CompetitionGroupCategory,
+  DominantSide,
+  SexGroup,
+  calculateAge,
+  getSexFromCompetitionCategory,
+  suggestCompetitionCategory,
+} from '@/types/athlete';
 import { SEED_ATHLETICS_EVENTS } from '@/lib/data/seed-events';
+import { resolveEventCategoryParameters } from '@/lib/data/event-category-helpers';
 import { CONDITIONING_FOCUS_TAGS, MULTI_SPORTS_CATALOG, SportZone } from '@/types/zone';
 import { db } from '@/lib/storage/local-storage-db';
 import { X, UserPlus, Check, AlertCircle, Users, Sparkles, Layers } from 'lucide-react';
@@ -31,7 +43,11 @@ export function AthleteRegistrationModal({
 
   const [fullName, setFullName] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('2005-06-15');
-  const [sex, setSex] = useState<SexGroup>('male');
+  const [competitionCategory, setCompetitionCategory] = useState<CompetitionGroupCategory>(() =>
+    suggestCompetitionCategory('male', '2005-06-15')
+  );
+  const [isCategoryOverridden, setIsCategoryOverridden] = useState(false);
+  const sex: SexGroup = getSexFromCompetitionCategory(competitionCategory);
   const [club, setClub] = useState(
     isMulti ? 'High-Performance Multi-Sport Combine' : 'National Athletics High Performance Centre'
   );
@@ -178,6 +194,7 @@ export function AthleteRegistrationModal({
       fullName: fullName.trim(),
       dateOfBirth,
       sex,
+      competitionCategory,
       club,
       coachId: 'coach-lead',
       coachName,
@@ -206,8 +223,10 @@ export function AthleteRegistrationModal({
     onClose();
   };
 
-  const primaryGenderParams =
-    sex === 'male' ? selectedPrimaryEvent?.genderParameters?.male : selectedPrimaryEvent?.genderParameters?.female;
+  const primaryGenderParams = selectedPrimaryEvent
+    ? resolveEventCategoryParameters(selectedPrimaryEvent, competitionCategory)
+    : undefined;
+  const activeGroupMeta = COMPETITION_GROUPS_INFO[competitionCategory];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto">
@@ -280,23 +299,56 @@ export function AthleteRegistrationModal({
                   type="date"
                   required
                   value={dateOfBirth}
-                  onChange={(e) => setDateOfBirth(e.target.value)}
+                  onChange={(e) => {
+                    const nextDob = e.target.value;
+                    setDateOfBirth(nextDob);
+                    if (!isCategoryOverridden && nextDob) {
+                      setCompetitionCategory(suggestCompetitionCategory(sex, nextDob));
+                    }
+                  }}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-red-500 text-slate-900"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Sex / Reference Norm Group *
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Competition Group Category *
+                  </label>
+                  {isCategoryOverridden && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCategoryOverridden(false);
+                        setCompetitionCategory(suggestCompetitionCategory(sex, dateOfBirth));
+                      }}
+                      className="text-[10px] font-bold text-red-600 hover:underline"
+                    >
+                      Auto-match DOB
+                    </button>
+                  )}
+                </div>
                 <select
-                  value={sex}
-                  onChange={(e) => setSex(e.target.value as SexGroup)}
+                  value={competitionCategory}
+                  onChange={(e) => {
+                    setCompetitionCategory(e.target.value as CompetitionGroupCategory);
+                    setIsCategoryOverridden(true);
+                  }}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-red-500 font-medium text-slate-900"
                 >
-                  <option value="male">{isMulti ? 'Male (Men Standards)' : 'Male (Senior Men Implements & Barriers)'}</option>
-                  <option value="female">{isMulti ? 'Female (Women Standards)' : 'Female (Senior Women Implements & Barriers)'}</option>
+                  {ALL_COMPETITION_GROUPS.map((grp) => {
+                    const info = COMPETITION_GROUPS_INFO[grp];
+                    return (
+                      <option key={grp} value={grp}>
+                        {isMulti ? info.label : `${info.label} — ${info.description}`}
+                      </option>
+                    );
+                  })}
                 </select>
+                <p className="text-[10px] text-slate-500 mt-1">
+                  Division: <span className="font-semibold text-slate-700">{activeGroupMeta.shortLabel}</span> &bull; Sex Ref:{' '}
+                  <span className="font-semibold capitalize text-slate-700">{sex}</span> &bull; {activeGroupMeta.ageRule}
+                </p>
               </div>
             </div>
           </div>
@@ -402,7 +454,7 @@ export function AthleteRegistrationModal({
                   {selectedPrimaryEvent && primaryGenderParams && (
                     <div className="mt-2 p-2 bg-slate-50 border border-slate-200 rounded-lg text-[11px] space-y-1 text-slate-600">
                       <div className="flex items-center justify-between font-semibold text-slate-800">
-                        <span>Parameters for {sex === 'male' ? 'Men (M)' : 'Women (F)'}:</span>
+                        <span>Parameters for {activeGroupMeta.label}:</span>
                         <span className="text-[10px] text-red-600 uppercase font-mono">{selectedPrimaryEvent.category}</span>
                       </div>
                       {primaryGenderParams.implementSpec && (

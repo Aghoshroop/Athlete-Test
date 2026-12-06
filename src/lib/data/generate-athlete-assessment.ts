@@ -1,5 +1,5 @@
 import { Assessment, CategoryScoreResult, TestResultEntry } from '@/types/assessment';
-import { AthleteProfile, calculateAge } from '@/types/athlete';
+import { AthleteProfile, calculateAge, resolveAthleteCompetitionCategory } from '@/types/athlete';
 import { FitnessCategory } from '@/types/fitness';
 
 export function createDefaultAssessmentForAthlete(
@@ -7,6 +7,7 @@ export function createDefaultAssessmentForAthlete(
   assessmentDate: string = '2024-10-15'
 ): Assessment {
   const age = calculateAge(athlete.dateOfBirth);
+  const competitionCategory = resolveAthleteCompetitionCategory(athlete, assessmentDate);
   const isFemale = athlete.sex === 'female';
   const group = athlete.eventGroup;
 
@@ -381,6 +382,7 @@ export function createDefaultAssessmentForAthlete(
     athleteName: athlete.fullName,
     athleteAge: age,
     sex: athlete.sex,
+    competitionCategory,
     eventGroup: athlete.eventGroup,
     primaryEvent: athlete.primaryEventName,
     batteryId: 'battery-performance-standard',

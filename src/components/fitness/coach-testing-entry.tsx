@@ -1,7 +1,14 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { AthleteProfile, calculateAge } from '@/types/athlete';
+import {
+  ALL_COMPETITION_GROUPS,
+  AthleteProfile,
+  COMPETITION_GROUPS_INFO,
+  CompetitionGroupCategory,
+  calculateAge,
+  resolveAthleteCompetitionCategory,
+} from '@/types/athlete';
 import { FitnessCategory, FITNESS_CATEGORIES_INFO, TestDefinition, TestingBattery } from '@/types/fitness';
 import { Assessment, TestResultEntry } from '@/types/assessment';
 import { EvaluationStandard, EVALUATION_STANDARDS_INFO } from '@/types/benchmark';
@@ -299,6 +306,10 @@ export function CoachTestingEntry({
 
   // Scoring configuration must be retrieved before computing test benchmarks
   const scoringConfig = db.getScoringConfig();
+  const [categoryOverride, setCategoryOverride] = useState<CompetitionGroupCategory | null>(null);
+  const activeCompetitionCategory: CompetitionGroupCategory =
+    categoryOverride ?? resolveAthleteCompetitionCategory(selectedAthlete, testingDate);
+  const activeGroupMeta = COMPETITION_GROUPS_INFO[activeCompetitionCategory];
 
   // Compute live test results ONLY for currently selected tests
   const evaluatedResults: TestResultEntry[] = Array.from(selectedTestIds)
@@ -314,7 +325,8 @@ export function CoachTestingEntry({
         athleteAge,
         selectedAthlete?.sex ?? 'male',
         scoringConfig,
-        evaluationStandard
+        evaluationStandard,
+        activeCompetitionCategory
       );
 
       let leftResult: number | undefined;
@@ -367,6 +379,7 @@ export function CoachTestingEntry({
         benchmarkSourceId: normEval.benchmarkSourceId,
         benchmarkSourceTitle: normEval.sourceCitation,
         evaluationStandard,
+        competitionCategory: activeCompetitionCategory,
         percentile: normEval.percentile,
         rating: normEval.rating,
         isMissing: rawVal === undefined,
@@ -409,6 +422,7 @@ export function CoachTestingEntry({
       athleteName: selectedAthlete?.fullName ?? '',
       athleteAge,
       sex: selectedAthlete?.sex ?? 'male',
+      competitionCategory: activeCompetitionCategory,
       eventGroup: selectedAthlete?.eventGroup ?? 'sprints',
       primaryEvent: selectedAthlete?.primaryEventName ?? '100m',
       batteryId: selectedBatteryId || 'battery-custom-session',
@@ -530,7 +544,10 @@ export function CoachTestingEntry({
             </label>
             <select
               value={selectedAthleteId}
-              onChange={(e) => setSelectedAthleteId(e.target.value)}
+              onChange={(e) => {
+                setSelectedAthleteId(e.target.value);
+                setCategoryOverride(null);
+              }}
               className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 sm:py-2 text-xs font-semibold text-white focus:outline-hidden focus:ring-2 focus:ring-red-500 truncate"
             >
               {athletes.map((a) => (
@@ -553,6 +570,39 @@ export function CoachTestingEntry({
               className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 sm:py-2 text-xs text-white focus:outline-hidden focus:ring-2 focus:ring-red-500"
             />
           </div>
+
+          {/* Competition Group Category Selector */}
+          <div className="sm:col-span-2 pt-1">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                Competition Group Category (Benchmark Reference)
+              </span>
+              <span className="text-[10px] font-mono text-rose-300">
+                Active: {activeGroupMeta.label} {categoryOverride ? '• Manual Override' : '• Athlete Profile'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {ALL_COMPETITION_GROUPS.map((grp) => {
+                const info = COMPETITION_GROUPS_INFO[grp];
+                const isActive = activeCompetitionCategory === grp;
+                return (
+                  <button
+                    key={grp}
+                    type="button"
+                    onClick={() => setCategoryOverride(grp)}
+                    className={`px-2.5 py-1.5 rounded-lg border text-left transition ${
+                      isActive
+                        ? 'bg-red-600/25 border-red-500 text-white shadow-xs'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <div className="text-[11px] font-bold">{info.label}</div>
+                    <div className="text-[9px] text-slate-400">{info.ageRule}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         {/* COACH EVALUATION BENCHMARK STANDARD SELECTOR */}
@@ -568,7 +618,7 @@ export function CoachTestingEntry({
               </p>
             </div>
             <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-950 text-amber-300 border border-amber-500/30 font-bold shrink-0 self-start sm:self-auto">
-              Current: {EVALUATION_STANDARDS_INFO[evaluationStandard].flag} {EVALUATION_STANDARDS_INFO[evaluationStandard].shortLabel}
+              Current: {EVALUATION_STANDARDS_INFO[evaluationStandard].flag} {EVALUATION_STANDARDS_INFO[evaluationStandard].shortLabel} • {activeGroupMeta.shortLabel}
             </span>
           </div>
 

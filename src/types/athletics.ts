@@ -1,3 +1,5 @@
+import type { CompetitionGroupCategory } from './athlete';
+
 export type AthleticsCategory = 'track' | 'jumps' | 'throws' | 'combined' | 'road_and_walk';
 
 export type EventGroup = 
@@ -61,6 +63,8 @@ export interface AthleticsEventDefinition {
   genderParameters?: {
     male: EventGenderParameters;
     female: EventGenderParameters;
+    junior_men_u20?: EventGenderParameters;
+    junior_women_u20?: EventGenderParameters;
   };
 }
 
@@ -127,10 +131,11 @@ export interface PerformanceRecord {
   reactionTimeSeconds?: number;
   splits?: TrackSplit[];
   
-  // Field Specifics
+  // Field & Hurdles Specifics
   distanceOrHeightMeters?: number;
   attempts?: FieldAttempt[];
   implementWeightKg?: number;
+  hurdleHeightM?: number;
   
   // Common Condition Factors
   windReading?: number; // e.g. +1.4 or +2.4 (wind assisted if > +2.0)
@@ -142,6 +147,9 @@ export interface PerformanceRecord {
   worldAthleticsPoints?: number;
   combinedDisciplinePoints?: number;
   waTableVersion?: string; // e.g. "2022_OUTDOOR_TABLES"
+  competitionCategory?: CompetitionGroupCategory;
+  categoryPerformanceTier?: string;
+  categoryPercentile?: number;
   
   // Milestone flags
   isPersonalBest: boolean;

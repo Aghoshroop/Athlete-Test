@@ -2,8 +2,8 @@
 
 import React from 'react';
 import { PerformanceRecord } from '@/types/athletics';
-import { Badge } from '@/components/ui/badge';
-import { Trophy, Wind, Clock, Award, ShieldCheck } from 'lucide-react';
+import { COMPETITION_GROUPS_INFO } from '@/types/athlete';
+import { Trophy, Wind } from 'lucide-react';
 
 interface PerformanceTableProps {
   performances: PerformanceRecord[];
@@ -27,11 +27,11 @@ export function PerformanceTable({ performances }: PerformanceTableProps) {
           <tr>
             <th className="px-4 py-3">Date</th>
             <th className="px-4 py-3">Competition</th>
-            <th className="px-4 py-3">Event</th>
+            <th className="px-4 py-3">Event &amp; Category</th>
             <th className="px-4 py-3">Round</th>
             <th className="px-4 py-3 text-right">Official Mark</th>
             <th className="px-4 py-3 text-center">Wind</th>
-            <th className="px-4 py-3 text-right">WA Points</th>
+            <th className="px-4 py-3 text-right">WA Pts &amp; Tier</th>
             <th className="px-4 py-3 text-center">Milestones</th>
             <th className="px-4 py-3">Notes</th>
           </tr>
@@ -48,9 +48,33 @@ export function PerformanceTable({ performances }: PerformanceTableProps) {
                 <td className="px-4 py-3 font-mono font-medium whitespace-nowrap">{perf.date}</td>
                 <td className="px-4 py-3 font-bold text-slate-900">{perf.competitionName}</td>
                 <td className="px-4 py-3 font-semibold text-slate-800">
-                  <span className="px-2 py-0.5 rounded bg-red-50 text-red-900 border border-red-200">
-                    {perf.eventName}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="px-2 py-0.5 rounded bg-red-50 text-red-900 border border-red-200">
+                      {perf.eventName}
+                    </span>
+                    {perf.competitionCategory && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                          perf.competitionCategory.startsWith('junior')
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                        }`}
+                        title={COMPETITION_GROUPS_INFO[perf.competitionCategory].label}
+                      >
+                        {COMPETITION_GROUPS_INFO[perf.competitionCategory].shortLabel}
+                      </span>
+                    )}
+                    {perf.implementWeightKg && (
+                      <span className="text-[10px] font-mono text-slate-500">
+                        ({perf.implementWeightKg}kg)
+                      </span>
+                    )}
+                    {!perf.implementWeightKg && perf.hurdleHeightM && (
+                      <span className="text-[10px] font-mono text-slate-500">
+                        ({perf.hurdleHeightM}m)
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td className="px-4 py-3 capitalize font-medium">{perf.round} (Pos: {perf.position ?? 1})</td>
                 <td className="px-4 py-3 text-right font-black text-slate-900 text-sm whitespace-nowrap">
@@ -72,8 +96,17 @@ export function PerformanceTable({ performances }: PerformanceTableProps) {
                     <span className="text-slate-400">—</span>
                   )}
                 </td>
-                <td className="px-4 py-3 text-right font-black text-red-600 whitespace-nowrap">
-                  {perf.worldAthleticsPoints ? `${perf.worldAthleticsPoints} pts` : '—'}
+                <td className="px-4 py-3 text-right whitespace-nowrap">
+                  <div className="font-black text-red-600">
+                    {perf.worldAthleticsPoints ? `${perf.worldAthleticsPoints} pts` : '—'}
+                  </div>
+                  {(perf.categoryPercentile !== undefined || perf.categoryPerformanceTier) && (
+                    <div className="text-[10px] font-semibold text-slate-600">
+                      {perf.categoryPercentile ? `${perf.categoryPercentile.toFixed(0)}%` : ''}
+                      {perf.categoryPercentile && perf.categoryPerformanceTier ? ' • ' : ''}
+                      {perf.categoryPerformanceTier ?? ''}
+                    </div>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-center whitespace-nowrap">
                   <div className="flex items-center justify-center gap-1">

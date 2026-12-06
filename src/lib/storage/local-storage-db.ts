@@ -111,7 +111,7 @@ class LocalStorageDB {
     this.autoSyncTimer = setTimeout(() => {
       this.autoSyncTimer = null;
       this.hasPendingAutoSync = false;
-      this.syncToCloud(email, activeCoach, { keepalive: true }).catch(() => {});
+      this.syncToCloud(email, activeCoach, { keepalive: true }).catch(() => { });
     }, delayMs);
   }
 
@@ -129,7 +129,7 @@ class LocalStorageDB {
     if (!activeCoach || !email || !email.includes('@') || email === DEFAULT_CURRENT_USER.email) {
       return;
     }
-    this.syncToCloud(email, activeCoach, { keepalive: useKeepalive }).catch(() => {});
+    this.syncToCloud(email, activeCoach, { keepalive: useKeepalive }).catch(() => { });
   }
 
   private commitAccountChange(): void {
@@ -159,18 +159,22 @@ class LocalStorageDB {
 
   // --- Current User & Role Management ---
   getCurrentUser(): UserProfile {
-    const user = this.getItem(STORAGE_KEYS.CURRENT_USER, DEFAULT_CURRENT_USER);
+    const user: UserProfile = {
+      ...this.getItem(STORAGE_KEYS.CURRENT_USER, DEFAULT_CURRENT_USER),
+    };
+    const storedCoachEmail = this.isBrowser()
+      ? (localStorage.getItem(STORAGE_KEYS.COACH_EMAIL) || '').trim()
+      : '';
     if (this.isBrowser()) {
       const activeCoach = localStorage.getItem('athletics_active_coach');
       if (activeCoach && activeCoach.trim() && activeCoach !== 'Coach Rudra Roy' && activeCoach !== 'Coach David Miller') {
         user.fullName = activeCoach.trim();
       }
-      const coachEmail = this.getCoachEmail();
-      if (coachEmail && (!user.email || user.email === DEFAULT_CURRENT_USER.email)) {
-        user.email = coachEmail;
+      if (storedCoachEmail && (!user.email || user.email === DEFAULT_CURRENT_USER.email)) {
+        user.email = storedCoachEmail;
       }
     }
-    const effectiveEmail = user.email || this.getCoachEmail();
+    const effectiveEmail = user.email || storedCoachEmail;
     user.role = resolveUserRoleForEmail(effectiveEmail, user.role);
     // Auto-migrate legacy coach identity from previous browser local storage
     if (user && (user.id === 'coach-david-miller' || user.fullName?.includes('David Miller') || user.fullName === 'Coach Rudra Roy')) {
@@ -665,14 +669,17 @@ class LocalStorageDB {
   // --- Cloud Backup & Gmail Sync Engine ---
   getCoachEmail(): string {
     if (!this.isBrowser()) return '';
-    return localStorage.getItem(STORAGE_KEYS.COACH_EMAIL) || this.getCurrentUser().email || '';
+    const direct = localStorage.getItem(STORAGE_KEYS.COACH_EMAIL);
+    if (direct && direct.trim()) return direct.trim();
+    const rawUser = this.getItem<UserProfile>(STORAGE_KEYS.CURRENT_USER, DEFAULT_CURRENT_USER);
+    return rawUser?.email || '';
   }
 
   setCoachEmail(email: string): void {
     if (!this.isBrowser()) return;
-    localStorage.setItem(STORAGE_KEYS.COACH_EMAIL, email.toLowerCase().trim());
-    const user = this.getCurrentUser();
-    user.email = email.toLowerCase().trim();
+    const cleanEmail = email.toLowerCase().trim();
+    localStorage.setItem(STORAGE_KEYS.COACH_EMAIL, cleanEmail);
+    const user = { ...this.getCurrentUser(), email: cleanEmail };
     this.setCurrentUser(user);
   }
 

@@ -1,7 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
-import { AthleteProfile, calculateAge } from '@/types/athlete';
+import {
+  AthleteProfile,
+  calculateAge,
+  getCompetitionGroupMeta,
+  resolveAthleteCompetitionCategory,
+} from '@/types/athlete';
 import { Assessment } from '@/types/assessment';
 import { PerformanceRecord } from '@/types/athletics';
 import { Badge } from '@/components/ui/badge';
@@ -174,44 +179,56 @@ export function AthleteProfileView({
             {athlete.fullName.split(' ').map((n) => n[0]).join('')}
           </div>
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className={`font-mono text-xs font-bold px-2 py-0.5 rounded border ${
-                isBright
-                  ? 'bg-slate-100 text-slate-700 border-slate-200'
-                  : 'bg-slate-900 text-slate-300 border-slate-800'
-              }`}>
-                {athlete.athleteCode}
-              </span>
-              <Badge variant="emerald" size="sm">
-                {athlete.status.toUpperCase()}
-              </Badge>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <h1 className={`text-xl sm:text-2xl font-black ${isBright ? 'text-slate-900' : 'text-white'}`}>{athlete.fullName}</h1>
-              {userRole !== 'ATHLETE' && (
-                <button
-                  type="button"
-                  onClick={() => setIsBioEditModalOpen(true)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-bold rounded-lg border transition ${
-                    isBright
-                      ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700 shadow-2xs'
-                      : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
-                  }`}
-                  title="Edit Athlete Profile & Bio Data"
-                >
-                  <UserCheck className="w-3 h-3 text-rose-500" /> Edit Bio
-                </button>
-              )}
-            </div>
-            <p className={`text-xs mt-1 flex items-center gap-2 ${isBright ? 'text-slate-500' : 'text-slate-400'}`}>
-              <span>{age} years old</span>
-              <span>•</span>
-              <span className="capitalize">{athlete.sex}</span>
-              <span>•</span>
-              <span>{athlete.trainingSquad}</span>
-              <span>•</span>
-              <span>Coach: {athlete.coachName}</span>
-            </p>
+            {(() => {
+              const resolvedGroup = resolveAthleteCompetitionCategory(athlete);
+              const groupMeta = getCompetitionGroupMeta(resolvedGroup);
+              const isU20 = groupMeta.isJuniorU20;
+              return (
+                <>
+                  <div className="flex items-center gap-2 mb-1 flex-wrap">
+                    <span className={`font-mono text-xs font-bold px-2 py-0.5 rounded border ${
+                      isBright
+                        ? 'bg-slate-100 text-slate-700 border-slate-200'
+                        : 'bg-slate-900 text-slate-300 border-slate-800'
+                    }`}>
+                      {athlete.athleteCode}
+                    </span>
+                    <Badge variant="emerald" size="sm">
+                      {athlete.status.toUpperCase()}
+                    </Badge>
+                    <Badge variant={isU20 ? 'yellow' : 'blue'} size="sm">
+                      {groupMeta.label}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <h1 className={`text-xl sm:text-2xl font-black ${isBright ? 'text-slate-900' : 'text-white'}`}>{athlete.fullName}</h1>
+                    {userRole !== 'ATHLETE' && (
+                      <button
+                        type="button"
+                        onClick={() => setIsBioEditModalOpen(true)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-bold rounded-lg border transition ${
+                          isBright
+                            ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700 shadow-2xs'
+                            : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+                        }`}
+                        title="Edit Athlete Profile & Bio Data"
+                      >
+                        <UserCheck className="w-3 h-3 text-rose-500" /> Edit Bio
+                      </button>
+                    )}
+                  </div>
+                  <p className={`text-xs mt-1 flex items-center gap-2 flex-wrap ${isBright ? 'text-slate-500' : 'text-slate-400'}`}>
+                    <span>{age} years old</span>
+                    <span>•</span>
+                    <span className="font-semibold">{groupMeta.label} ({groupMeta.ageRule})</span>
+                    <span>•</span>
+                    <span>{athlete.trainingSquad}</span>
+                    <span>•</span>
+                    <span>Coach: {athlete.coachName}</span>
+                  </p>
+                </>
+              );
+            })()}
           </div>
         </div>
 

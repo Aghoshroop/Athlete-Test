@@ -2,7 +2,11 @@
 
 import React from 'react';
 import { Assessment } from '@/types/assessment';
-import { AthleteProfile } from '@/types/athlete';
+import {
+  AthleteProfile,
+  getCompetitionGroupMeta,
+  resolveAthleteCompetitionCategory,
+} from '@/types/athlete';
 import { FITNESS_CATEGORIES_INFO, FitnessCategory } from '@/types/fitness';
 import { EVALUATION_STANDARDS_INFO, EvaluationStandard } from '@/types/benchmark';
 import { FitnessRadarChart } from '@/components/intelligence/fitness-radar-chart';
@@ -112,11 +116,23 @@ export function ReportPageOne({
           {(() => {
             const activeStd = assessment.evaluationStandard || 'indian_national';
             const stdInfo = EVALUATION_STANDARDS_INFO[activeStd];
+            const resolvedCategory = resolveAthleteCompetitionCategory(
+              {
+                sex: assessment.sex,
+                dateOfBirth: athlete?.dateOfBirth,
+                competitionCategory: assessment.competitionCategory ?? athlete?.competitionCategory,
+              },
+              assessment.assessmentDate
+            );
+            const groupMeta = getCompetitionGroupMeta(resolvedCategory);
             return (
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/30 flex items-center gap-1">
                   <span>{stdInfo.flag}</span>
                   <span>{stdInfo.name}</span>
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-500 border border-indigo-500/30">
+                  {groupMeta.label}
                 </span>
                 <span className="text-[10px] text-slate-500 font-mono">
                   • {stdInfo.cohort}
@@ -198,8 +214,17 @@ export function ReportPageOne({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 mt-1 text-[11px] text-slate-500 font-medium">
-                <span className="capitalize font-semibold text-slate-700" style={{ color: isDarkPaper ? '#cbd5e1' : undefined }}>
-                  {assessment.athleteAge} yrs • {assessment.sex}
+                <span className="font-semibold text-slate-700" style={{ color: isDarkPaper ? '#cbd5e1' : undefined }}>
+                  {assessment.athleteAge} yrs • {getCompetitionGroupMeta(
+                    resolveAthleteCompetitionCategory(
+                      {
+                        sex: assessment.sex,
+                        dateOfBirth: athlete?.dateOfBirth,
+                        competitionCategory: assessment.competitionCategory ?? athlete?.competitionCategory,
+                      },
+                      assessment.assessmentDate
+                    )
+                  ).label}
                 </span>
                 <span>•</span>
                 <span className="font-bold" style={{ color: theme.primary }}>
@@ -260,9 +285,18 @@ export function ReportPageOne({
             </span>
           </div>
           <div>
-            <span className="text-slate-400 font-medium block text-[10px] uppercase">Age & Sex Group</span>
-            <span className="font-bold capitalize" style={{ color: paperTone.textHex }}>
-              {assessment.athleteAge} yrs • {assessment.sex}
+            <span className="text-slate-400 font-medium block text-[10px] uppercase">Age &amp; Category Group</span>
+            <span className="font-bold" style={{ color: paperTone.textHex }}>
+              {assessment.athleteAge} yrs • {getCompetitionGroupMeta(
+                resolveAthleteCompetitionCategory(
+                  {
+                    sex: assessment.sex,
+                    dateOfBirth: athlete?.dateOfBirth,
+                    competitionCategory: assessment.competitionCategory ?? athlete?.competitionCategory,
+                  },
+                  assessment.assessmentDate
+                )
+              ).label}
             </span>
           </div>
           <div>
@@ -334,9 +368,18 @@ export function ReportPageOne({
               </span>
             </div>
             <div>
-              <span className="text-slate-400 block text-[9px] uppercase font-bold">Demographics</span>
-              <span className="font-semibold capitalize text-slate-700" style={{ color: isDarkPaper ? '#cbd5e1' : undefined }}>
-                {assessment.athleteAge} yrs • {assessment.sex}
+              <span className="text-slate-400 block text-[9px] uppercase font-bold">Category Group</span>
+              <span className="font-semibold text-slate-700" style={{ color: isDarkPaper ? '#cbd5e1' : undefined }}>
+                {assessment.athleteAge} yrs • {getCompetitionGroupMeta(
+                  resolveAthleteCompetitionCategory(
+                    {
+                      sex: assessment.sex,
+                      dateOfBirth: athlete?.dateOfBirth,
+                      competitionCategory: assessment.competitionCategory ?? athlete?.competitionCategory,
+                    },
+                    assessment.assessmentDate
+                  )
+                ).label}
               </span>
             </div>
             <div>

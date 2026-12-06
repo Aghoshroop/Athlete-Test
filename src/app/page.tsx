@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { db, DEFAULT_CURRENT_USER } from '@/lib/storage/local-storage-db';
-import { AthleteProfile } from '@/types/athlete';
+import { AthleteProfile, resolveAthleteCompetitionCategory } from '@/types/athlete';
 import { Assessment } from '@/types/assessment';
 import { Competition, PerformanceRecord } from '@/types/athletics';
 import { UserProfile } from '@/types/user';
@@ -64,7 +64,7 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [fitnessViewMode, setFitnessViewMode] = useState<'batch' | 'individual'>('batch');
   const [theme, setTheme] = useState<'bright' | 'dark'>('bright');
-  
+
   // Data lists from local storage database
   const [athletes, setAthletes] = useState<AthleteProfile[]>([]);
   const [assessments, setAssessments] = useState<Assessment[]>([]);
@@ -109,6 +109,7 @@ export default function Home() {
   // Filter state
   const [filters, setFilters] = useState<DashboardFilterState>({
     searchQuery: '',
+    competitionCategory: 'all',
     eventGroup: 'all',
     squad: 'all',
     status: 'all',
@@ -164,7 +165,7 @@ export default function Home() {
             localStorage.removeItem('athletics_active_squad_athletes');
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     const hasSeenSplash = localStorage.getItem('athletics_has_seen_splash');
@@ -189,11 +190,11 @@ export default function Home() {
               if (res.suspended && !isSystemAdminEmail(effectiveEmail)) {
                 setSuspendedLockoutMessage(
                   res.message ||
-                    'Access suspended by System Administrator. Contact aviroopdeca@gmail.com to reactivate this account.'
+                  'Access suspended by System Administrator. Contact aviroopdeca@gmail.com to reactivate this account.'
                 );
               }
             })
-            .catch(() => {});
+            .catch(() => { });
         } else {
           db.recordLoginPing(
             effectiveEmail,
@@ -204,14 +205,14 @@ export default function Home() {
               if (res.suspended && !isSystemAdminEmail(effectiveEmail)) {
                 setSuspendedLockoutMessage(
                   res.message ||
-                    'Access suspended by System Administrator. Contact aviroopdeca@gmail.com to reactivate this account.'
+                  'Access suspended by System Administrator. Contact aviroopdeca@gmail.com to reactivate this account.'
                 );
               }
             })
-            .catch(() => {});
+            .catch(() => { });
         }
         if (isSystemAdminEmail(effectiveEmail)) {
-          db.establishAdminSession(effectiveEmail).catch(() => {});
+          db.establishAdminSession(effectiveEmail).catch(() => { });
         }
       }
     }
@@ -246,7 +247,7 @@ export default function Home() {
       const detail = (evt as CustomEvent<{ email?: string; message?: string }>).detail;
       setSuspendedLockoutMessage(
         detail?.message ||
-          'This account has been suspended by the System Administrator.'
+        'This account has been suspended by the System Administrator.'
       );
     };
 
@@ -256,13 +257,13 @@ export default function Home() {
           if (res.suspended) {
             setSuspendedLockoutMessage(
               res.message ||
-                'This account has been suspended by the System Administrator.'
+              'This account has been suspended by the System Administrator.'
             );
           } else if (res.success) {
             setSuspendedLockoutMessage(null);
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     };
 
     const handleVisibility = () => {
@@ -314,6 +315,7 @@ export default function Home() {
     setIsSplashOpen(false);
     setFilters({
       searchQuery: '',
+      competitionCategory: 'all',
       eventGroup: 'all',
       squad: 'all',
       status: 'all',
@@ -333,9 +335,9 @@ export default function Home() {
     db.flushPendingAutoBackup(true);
     if (logoutEmail && logoutEmail.includes('@')) {
       db.saveWorkspaceToVault(logoutEmail, logoutCoach);
-      db.syncToCloud(logoutEmail, logoutCoach, { keepalive: true }).catch(() => {});
+      db.syncToCloud(logoutEmail, logoutCoach, { keepalive: true }).catch(() => { });
     }
-    db.clearAdminSession().catch(() => {});
+    db.clearAdminSession().catch(() => { });
     db.clearWorkingWorkspace();
     localStorage.removeItem('athletics_active_coach');
     localStorage.removeItem('athletics_has_seen_splash');
@@ -367,6 +369,7 @@ export default function Home() {
     setAthleteToDelete(null);
     setFilters({
       searchQuery: '',
+      competitionCategory: 'all',
       eventGroup: 'all',
       squad: 'all',
       status: 'all',
@@ -487,8 +490,8 @@ export default function Home() {
   const sportOptions =
     resolvedZone === 'multi_sports'
       ? Array.from(new Set(zoneAthletes.map((a) => a.sportName || a.primaryEventName).filter(Boolean))).sort(
-          (a, b) => a.localeCompare(b)
-        )
+        (a, b) => a.localeCompare(b)
+      )
       : [];
 
   // Filter athletes for dashboard views (respecting active zone + squad session filter)
@@ -502,6 +505,10 @@ export default function Home() {
       ath.primaryEventName.toLowerCase().includes(filters.searchQuery.toLowerCase()) ||
       (ath.sportName || '').toLowerCase().includes(filters.searchQuery.toLowerCase());
 
+    const matchCategory =
+      filters.competitionCategory === 'all' ||
+      resolveAthleteCompetitionCategory(ath) === filters.competitionCategory;
+
     const matchGroup =
       filters.eventGroup === 'all' ||
       (resolvedZone === 'multi_sports'
@@ -510,7 +517,7 @@ export default function Home() {
     const matchSquad = filters.squad === 'all' || ath.trainingSquad === filters.squad;
     const matchStatus = filters.status === 'all' || ath.status === filters.status;
 
-    return matchSquadGate && matchSearch && matchGroup && matchSquad && matchStatus;
+    return matchSquadGate && matchSearch && matchCategory && matchGroup && matchSquad && matchStatus;
   });
 
   // Master roster of athletes for Athletes Management view (strictly within active zone)
@@ -521,6 +528,10 @@ export default function Home() {
       ath.primaryEventName.toLowerCase().includes(filters.searchQuery.toLowerCase()) ||
       (ath.sportName || '').toLowerCase().includes(filters.searchQuery.toLowerCase());
 
+    const matchCategory =
+      filters.competitionCategory === 'all' ||
+      resolveAthleteCompetitionCategory(ath) === filters.competitionCategory;
+
     const matchGroup =
       filters.eventGroup === 'all' ||
       (resolvedZone === 'multi_sports'
@@ -529,7 +540,7 @@ export default function Home() {
     const matchSquad = filters.squad === 'all' || ath.trainingSquad === filters.squad;
     const matchStatus = filters.status === 'all' || ath.status === filters.status;
 
-    return matchSearch && matchGroup && matchSquad && matchStatus;
+    return matchSearch && matchCategory && matchGroup && matchSquad && matchStatus;
   });
 
   // Calculate KPIs scoped to the active zone
@@ -686,9 +697,8 @@ export default function Home() {
   }
 
   return (
-    <div className={`min-h-screen flex flex-col font-sans transition-colors duration-200 ${
-      theme === 'bright' ? 'bg-[#f6f7fb] text-slate-900' : 'bg-[#08080b] text-slate-100'
-    }`}>
+    <div className={`min-h-screen flex flex-col font-sans transition-colors duration-200 ${theme === 'bright' ? 'bg-[#f6f7fb] text-slate-900' : 'bg-[#08080b] text-slate-100'
+      }`}>
       {/* Top Navbar */}
       <Navbar
         currentUser={currentUser}
@@ -843,11 +853,10 @@ export default function Home() {
                         {currentUser.role !== 'ATHLETE' && (
                           <button
                             onClick={() => setIsRegisterModalOpen(true)}
-                            className={`text-xs font-bold inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border transition ${
-                              theme === 'bright'
-                                ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-xs'
-                                : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800 hover:text-white'
-                            }`}
+                            className={`text-xs font-bold inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border transition ${theme === 'bright'
+                              ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-xs'
+                              : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800 hover:text-white'
+                              }`}
                           >
                             <Plus className="w-3.5 h-3.5 text-rose-500" /> Add New Athlete
                           </button>
@@ -855,11 +864,10 @@ export default function Home() {
                       </div>
                     </div>
                     {filteredAthletes.length === 0 ? (
-                      <div className={`p-10 rounded-2xl border text-center space-y-3.5 ${
-                        theme === 'bright'
-                          ? 'bg-white border-slate-200 text-slate-700 shadow-xs'
-                          : 'bg-slate-900/60 border-slate-800 text-slate-300 shadow-xl'
-                      }`}>
+                      <div className={`p-10 rounded-2xl border text-center space-y-3.5 ${theme === 'bright'
+                        ? 'bg-white border-slate-200 text-slate-700 shadow-xs'
+                        : 'bg-slate-900/60 border-slate-800 text-slate-300 shadow-xl'
+                        }`}>
                         <div className="w-12 h-12 rounded-2xl bg-rose-600/10 text-rose-500 flex items-center justify-center mx-auto">
                           <Users className="w-6 h-6" />
                         </div>
@@ -884,6 +892,7 @@ export default function Home() {
                                 localStorage.removeItem('athletics_active_squad_athletes');
                                 setFilters({
                                   searchQuery: '',
+                                  competitionCategory: 'all',
                                   eventGroup: 'all',
                                   squad: 'all',
                                   status: 'all',
@@ -918,9 +927,9 @@ export default function Home() {
                             onRecordPerformance={
                               resolvedZone === 'track_and_field'
                                 ? () => {
-                                    setSelectedAthlete(ath);
-                                    setIsCompetitionModalOpen(true);
-                                  }
+                                  setSelectedAthlete(ath);
+                                  setIsCompetitionModalOpen(true);
+                                }
                                 : undefined
                             }
                             onDelete={(ath) => setAthleteToDelete(ath)}
@@ -937,9 +946,8 @@ export default function Home() {
               {/* TAB 2: ATHLETES MANAGEMENT */}
               {activeTab === 'athletes' && (
                 <div className="space-y-6">
-                  <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b ${
-                    theme === 'bright' ? 'border-slate-200' : 'border-slate-800'
-                  }`}>
+                  <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b ${theme === 'bright' ? 'border-slate-200' : 'border-slate-800'
+                    }`}>
                     <div>
                       <h2 className={`text-xl font-black ${theme === 'bright' ? 'text-slate-900' : 'text-white'}`}>
                         {resolvedZone === 'multi_sports' ? 'Multi-Sports Athletes Management' : 'Athletes Management'}
@@ -960,11 +968,10 @@ export default function Home() {
                       {currentUser.role !== 'ATHLETE' && (
                         <button
                           onClick={() => setIsRegisterModalOpen(true)}
-                          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg border shadow-xs transition ${
-                            theme === 'bright'
-                              ? 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
-                              : 'bg-slate-900 border-slate-700 text-white hover:bg-slate-800'
-                          }`}
+                          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg border shadow-xs transition ${theme === 'bright'
+                            ? 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
+                            : 'bg-slate-900 border-slate-700 text-white hover:bg-slate-800'
+                            }`}
                         >
                           <Plus className="w-4 h-4 text-rose-500" /> Register New Athlete
                         </button>
@@ -985,12 +992,13 @@ export default function Home() {
                     <span>
                       Showing {managementAthletes.length} of {zoneAthletes.length} registered {resolvedZone === 'multi_sports' ? 'multi-sports' : 'track & field'} athletes
                     </span>
-                    {(filters.searchQuery || filters.eventGroup !== 'all' || filters.squad !== 'all' || filters.status !== 'all') && (
+                    {(filters.searchQuery || filters.competitionCategory !== 'all' || filters.eventGroup !== 'all' || filters.squad !== 'all' || filters.status !== 'all') && (
                       <button
                         type="button"
                         onClick={() =>
                           setFilters({
                             searchQuery: '',
+                            competitionCategory: 'all',
                             eventGroup: 'all',
                             squad: 'all',
                             status: 'all',
@@ -1004,11 +1012,10 @@ export default function Home() {
                   </div>
 
                   {managementAthletes.length === 0 ? (
-                    <div className={`p-12 rounded-2xl border text-center space-y-3.5 ${
-                      theme === 'bright'
-                        ? 'bg-white border-slate-200 text-slate-700 shadow-xs'
-                        : 'bg-slate-900/60 border-slate-800 text-slate-300 shadow-xl'
-                    }`}>
+                    <div className={`p-12 rounded-2xl border text-center space-y-3.5 ${theme === 'bright'
+                      ? 'bg-white border-slate-200 text-slate-700 shadow-xs'
+                      : 'bg-slate-900/60 border-slate-800 text-slate-300 shadow-xl'
+                      }`}>
                       <div className="w-12 h-12 rounded-2xl bg-rose-600/10 text-rose-500 flex items-center justify-center mx-auto">
                         <Users className="w-6 h-6" />
                       </div>
@@ -1031,6 +1038,7 @@ export default function Home() {
                             onClick={() =>
                               setFilters({
                                 searchQuery: '',
+                                competitionCategory: 'all',
                                 eventGroup: 'all',
                                 squad: 'all',
                                 status: 'all',
@@ -1065,9 +1073,9 @@ export default function Home() {
                           onRecordPerformance={
                             resolvedZone === 'track_and_field'
                               ? () => {
-                                  setSelectedAthlete(ath);
-                                  setIsCompetitionModalOpen(true);
-                                }
+                                setSelectedAthlete(ath);
+                                setIsCompetitionModalOpen(true);
+                              }
                               : undefined
                           }
                           onDelete={(ath) => setAthleteToDelete(ath)}
@@ -1084,11 +1092,10 @@ export default function Home() {
               {activeTab === 'fitness' && (
                 <div className="space-y-4 sm:space-y-6 w-full max-w-full min-w-0 overflow-hidden">
                   {currentUser.role === 'ATHLETE' ? (
-                    <div className={`p-6 rounded-xl border text-center ${
-                      theme === 'bright'
-                        ? 'bg-white border-slate-200/90 text-slate-900 shadow-sm'
-                        : 'bg-[#0e0e13] border-slate-800 text-white'
-                    }`}>
+                    <div className={`p-6 rounded-xl border text-center ${theme === 'bright'
+                      ? 'bg-white border-slate-200/90 text-slate-900 shadow-sm'
+                      : 'bg-[#0e0e13] border-slate-800 text-white'
+                      }`}>
                       <ShieldAlert className="w-10 h-10 text-rose-500 mx-auto mb-2" />
                       <h3 className={`font-bold text-base ${theme === 'bright' ? 'text-slate-900' : 'text-white'}`}>Athlete Read-Only Access Mode</h3>
                       <p className={`text-xs mt-1 max-w-md mx-auto ${theme === 'bright' ? 'text-slate-500' : 'text-slate-400'}`}>
@@ -1098,15 +1105,13 @@ export default function Home() {
                   ) : (
                     <>
                       {/* Coach Mode Switcher Bar */}
-                      <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border transition-colors w-full max-w-full min-w-0 overflow-hidden ${
-                        theme === 'bright'
-                          ? 'bg-white border-slate-200/90 shadow-sm text-slate-900'
-                          : 'bg-[#0e0e13] border-slate-800 shadow-xl text-white'
-                      }`}>
+                      <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border transition-colors w-full max-w-full min-w-0 overflow-hidden ${theme === 'bright'
+                        ? 'bg-white border-slate-200/90 shadow-sm text-slate-900'
+                        : 'bg-[#0e0e13] border-slate-800 shadow-xl text-white'
+                        }`}>
                         <div className="min-w-0">
-                          <h3 className={`font-bold text-sm flex items-center gap-2 ${
-                            theme === 'bright' ? 'text-slate-900' : 'text-white'
-                          }`}>
+                          <h3 className={`font-bold text-sm flex items-center gap-2 ${theme === 'bright' ? 'text-slate-900' : 'text-white'
+                            }`}>
                             <Activity className="w-4 h-4 text-rose-500 shrink-0" />
                             <span>
                               {resolvedZone === 'multi_sports'
@@ -1121,21 +1126,19 @@ export default function Home() {
                           </p>
                         </div>
 
-                        <div className={`flex items-center gap-1.5 p-1 rounded-xl border w-full sm:w-auto shrink-0 ${
-                          theme === 'bright'
-                            ? 'bg-slate-100 border-slate-200'
-                            : 'bg-slate-950 border-slate-800'
-                        }`}>
+                        <div className={`flex items-center gap-1.5 p-1 rounded-xl border w-full sm:w-auto shrink-0 ${theme === 'bright'
+                          ? 'bg-slate-100 border-slate-200'
+                          : 'bg-slate-950 border-slate-800'
+                          }`}>
                           <button
                             type="button"
                             onClick={() => setFitnessViewMode('batch')}
-                            className={`flex-1 sm:flex-initial py-2 px-3 text-xs font-bold rounded-lg transition text-center flex items-center justify-center gap-1.5 ${
-                              fitnessViewMode === 'batch'
-                                ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md'
-                                : theme === 'bright'
+                            className={`flex-1 sm:flex-initial py-2 px-3 text-xs font-bold rounded-lg transition text-center flex items-center justify-center gap-1.5 ${fitnessViewMode === 'batch'
+                              ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md'
+                              : theme === 'bright'
                                 ? 'text-slate-700 hover:text-slate-900 hover:bg-white'
                                 : 'text-slate-400 hover:text-white hover:bg-slate-900'
-                            }`}
+                              }`}
                           >
                             <Users className="w-3.5 h-3.5 shrink-0" />
                             <span>Squad Batch</span>
@@ -1144,13 +1147,12 @@ export default function Home() {
                           <button
                             type="button"
                             onClick={() => setFitnessViewMode('individual')}
-                            className={`flex-1 sm:flex-initial py-2 px-3 text-xs font-bold rounded-lg transition text-center flex items-center justify-center gap-1.5 ${
-                              fitnessViewMode === 'individual'
-                                ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md'
-                                : theme === 'bright'
+                            className={`flex-1 sm:flex-initial py-2 px-3 text-xs font-bold rounded-lg transition text-center flex items-center justify-center gap-1.5 ${fitnessViewMode === 'individual'
+                              ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md'
+                              : theme === 'bright'
                                 ? 'text-slate-700 hover:text-slate-900 hover:bg-white'
                                 : 'text-slate-400 hover:text-white hover:bg-slate-900'
-                            }`}
+                              }`}
                           >
                             <Activity className="w-3.5 h-3.5 shrink-0" />
                             <span>Individual</span>
@@ -1160,11 +1162,10 @@ export default function Home() {
 
                       {/* Active Mode Render */}
                       {zoneAthletes.length === 0 ? (
-                        <div className={`p-12 rounded-2xl border text-center space-y-3.5 ${
-                          theme === 'bright'
-                            ? 'bg-white border-slate-200 text-slate-700 shadow-xs'
-                            : 'bg-slate-900/60 border-slate-800 text-slate-300 shadow-xl'
-                        }`}>
+                        <div className={`p-12 rounded-2xl border text-center space-y-3.5 ${theme === 'bright'
+                          ? 'bg-white border-slate-200 text-slate-700 shadow-xs'
+                          : 'bg-slate-900/60 border-slate-800 text-slate-300 shadow-xl'
+                          }`}>
                           <div className="w-12 h-12 rounded-2xl bg-rose-600/10 text-rose-500 flex items-center justify-center mx-auto">
                             <Activity className="w-6 h-6" />
                           </div>
@@ -1215,13 +1216,11 @@ export default function Home() {
               {/* TAB 4: ATHLETICS COMPETITIONS & WA POINTS (Track & Field Only) */}
               {activeTab === 'competitions' && resolvedZone === 'track_and_field' && (
                 <div className="space-y-6">
-                  <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b ${
-                    theme === 'bright' ? 'border-slate-200' : 'border-slate-800'
-                  }`}>
+                  <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b ${theme === 'bright' ? 'border-slate-200' : 'border-slate-800'
+                    }`}>
                     <div>
-                      <h2 className={`text-xl font-black flex items-center gap-2 ${
-                        theme === 'bright' ? 'text-slate-900' : 'text-white'
-                      }`}>
+                      <h2 className={`text-xl font-black flex items-center gap-2 ${theme === 'bright' ? 'text-slate-900' : 'text-white'
+                        }`}>
                         <Trophy className="w-6 h-6 text-rose-500" />
                         Athletics Performance Engine
                       </h2>
@@ -1233,11 +1232,10 @@ export default function Home() {
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         onClick={() => setIsWACalcOpen(true)}
-                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition ${
-                          theme === 'bright'
-                            ? 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50 shadow-xs'
-                            : 'bg-slate-900 border-slate-700 text-white hover:bg-slate-800'
-                        }`}
+                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition ${theme === 'bright'
+                          ? 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50 shadow-xs'
+                          : 'bg-slate-900 border-slate-700 text-white hover:bg-slate-800'
+                          }`}
                       >
                         Open WA Calculator
                       </button>
@@ -1271,13 +1269,11 @@ export default function Home() {
               {/* TAB 5: SCIENTIFIC NORMS & TEST LIBRARY */}
               {activeTab === 'benchmarks' && (
                 <div className="space-y-6">
-                  <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b ${
-                    theme === 'bright' ? 'border-slate-200' : 'border-slate-800'
-                  }`}>
+                  <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b ${theme === 'bright' ? 'border-slate-200' : 'border-slate-800'
+                    }`}>
                     <div>
-                      <h2 className={`text-xl font-black flex items-center gap-2 ${
-                        theme === 'bright' ? 'text-slate-900' : 'text-white'
-                      }`}>
+                      <h2 className={`text-xl font-black flex items-center gap-2 ${theme === 'bright' ? 'text-slate-900' : 'text-white'
+                        }`}>
                         <BookOpen className="w-6 h-6 text-rose-500" />
                         Published Scientific Benchmark Norms
                       </h2>
@@ -1293,11 +1289,10 @@ export default function Home() {
                     </button>
                   </div>
 
-                  <div className={`p-6 rounded-xl border space-y-4 ${
-                    theme === 'bright'
-                      ? 'bg-white border-slate-200/90 shadow-sm text-slate-900'
-                      : 'bg-[#0e0e13] border-slate-800 text-white'
-                  }`}>
+                  <div className={`p-6 rounded-xl border space-y-4 ${theme === 'bright'
+                    ? 'bg-white border-slate-200/90 shadow-sm text-slate-900'
+                    : 'bg-[#0e0e13] border-slate-800 text-white'
+                    }`}>
                     <div className="flex items-center gap-2 text-rose-600 font-bold text-sm">
                       <Zap className="w-4 h-4 text-rose-600" />
                       Scientific Reference Engine Standards
@@ -1306,16 +1301,14 @@ export default function Home() {
                       WellPerform strictly prohibits invented benchmark values or fictitious percentile scores. All active physical fitness tests correlate with recognized, published studies including the Council of Europe Eurofit Battery, McMahon et al. (2018), Haugen et al. (2012) elite sprint curves, and Tomkinson et al. (2017 BJSM, N = 1.14M).
                     </p>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                      <div className={`p-4 rounded-lg border text-xs space-y-1 ${
-                        theme === 'bright' ? 'bg-slate-50 border-slate-200' : 'bg-slate-950 border-slate-800'
-                      }`}>
+                      <div className={`p-4 rounded-lg border text-xs space-y-1 ${theme === 'bright' ? 'bg-slate-50 border-slate-200' : 'bg-slate-950 border-slate-800'
+                        }`}>
                         <div className={`font-bold ${theme === 'bright' ? 'text-slate-900' : 'text-white'}`}>Eurofit Normative Standard</div>
                         <div className={theme === 'bright' ? 'text-slate-600' : 'text-slate-400'}>Council of Europe Committee for Sports Development (N &gt; 22,000)</div>
                         <div className={`${theme === 'bright' ? 'text-slate-500' : 'text-slate-500'} text-[11px]`}>Covers Standing Long Jump, Sit-and-Reach, Plate Tapping</div>
                       </div>
-                      <div className={`p-4 rounded-lg border text-xs space-y-1 ${
-                        theme === 'bright' ? 'bg-slate-50 border-slate-200' : 'bg-slate-950 border-slate-800'
-                      }`}>
+                      <div className={`p-4 rounded-lg border text-xs space-y-1 ${theme === 'bright' ? 'bg-slate-50 border-slate-200' : 'bg-slate-950 border-slate-800'
+                        }`}>
                         <div className={`font-bold ${theme === 'bright' ? 'text-slate-900' : 'text-white'}`}>Tomkinson et al. 20m Shuttle Run (BJSM 2017)</div>
                         <div className={theme === 'bright' ? 'text-slate-600' : 'text-slate-400'}>DOI: 10.1136/bjsports-2016-095987 (N = 1,142,026 across 50 countries)</div>
                         <div className={`${theme === 'bright' ? 'text-slate-500' : 'text-slate-500'} text-[11px]`}>Continuous LMS growth curves for aerobic capacity</div>
@@ -1348,13 +1341,11 @@ export default function Home() {
               {/* TAB 7: A4 REPORT GENERATOR */}
               {activeTab === 'reports' && (
                 <div className="space-y-4 sm:space-y-6 w-full max-w-full overflow-hidden">
-                  <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b ${
-                    theme === 'bright' ? 'border-slate-200' : 'border-slate-800'
-                  }`}>
+                  <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b ${theme === 'bright' ? 'border-slate-200' : 'border-slate-800'
+                    }`}>
                     <div>
-                      <h2 className={`text-lg sm:text-xl font-black flex items-center gap-2 ${
-                        theme === 'bright' ? 'text-slate-900' : 'text-white'
-                      }`}>
+                      <h2 className={`text-lg sm:text-xl font-black flex items-center gap-2 ${theme === 'bright' ? 'text-slate-900' : 'text-white'
+                        }`}>
                         <FileText className="w-5 h-5 sm:w-6 sm:h-6 text-rose-500 shrink-0" />
                         <span>A4 PDF Report Generator</span>
                       </h2>
@@ -1365,11 +1356,10 @@ export default function Home() {
                     <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                       <button
                         onClick={() => setIsReportDesignOpen(true)}
-                        className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 text-xs font-bold rounded-lg border transition ${
-                          theme === 'bright'
-                            ? 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50 shadow-xs'
-                            : 'bg-slate-900 border-slate-700 text-white hover:bg-slate-800'
-                        }`}
+                        className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 text-xs font-bold rounded-lg border transition ${theme === 'bright'
+                          ? 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50 shadow-xs'
+                          : 'bg-slate-900 border-slate-700 text-white hover:bg-slate-800'
+                          }`}
                         title="Customize report papers: brand colors, typography, and live Random Demo preview"
                       >
                         <Palette className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-500" />
@@ -1386,19 +1376,17 @@ export default function Home() {
                   </div>
 
                   {/* Hero Callout Banner for Instant Squad Dossier */}
-                  <div className={`p-3.5 sm:p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 shadow-sm w-full max-w-full overflow-hidden ${
-                    theme === 'bright'
-                      ? 'bg-gradient-to-r from-red-50 via-rose-50 to-red-50 border-red-200 text-slate-900'
-                      : 'bg-gradient-to-r from-[#0e0e13] via-[#14141c] to-[#0e0e13] text-white border-red-500/30 shadow-xl'
-                  }`}>
+                  <div className={`p-3.5 sm:p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 shadow-sm w-full max-w-full overflow-hidden ${theme === 'bright'
+                    ? 'bg-gradient-to-r from-red-50 via-rose-50 to-red-50 border-red-200 text-slate-900'
+                    : 'bg-gradient-to-r from-[#0e0e13] via-[#14141c] to-[#0e0e13] text-white border-red-500/30 shadow-xl'
+                    }`}>
                     <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
                       <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-red-600 to-rose-700 text-white flex items-center justify-center font-black text-sm sm:text-base shadow-md shadow-red-950/40 shrink-0">
                         <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
                       </div>
                       <div className="min-w-0">
-                        <h4 className={`font-extrabold text-xs sm:text-sm flex flex-wrap items-center gap-1.5 ${
-                          theme === 'bright' ? 'text-slate-900' : 'text-white'
-                        }`}>
+                        <h4 className={`font-extrabold text-xs sm:text-sm flex flex-wrap items-center gap-1.5 ${theme === 'bright' ? 'text-slate-900' : 'text-white'
+                          }`}>
                           <span>Consolidated Squad Performance Dossier</span>
                           <span className="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-rose-600 text-white">
                             1-Click
@@ -1418,11 +1406,10 @@ export default function Home() {
                   </div>
 
                   {zoneAssessments.length === 0 ? (
-                    <div className={`p-12 rounded-2xl border text-center space-y-3.5 ${
-                      theme === 'bright'
-                        ? 'bg-white border-slate-200 text-slate-700 shadow-xs'
-                        : 'bg-slate-900/60 border-slate-800 text-slate-300 shadow-xl'
-                    }`}>
+                    <div className={`p-12 rounded-2xl border text-center space-y-3.5 ${theme === 'bright'
+                      ? 'bg-white border-slate-200 text-slate-700 shadow-xs'
+                      : 'bg-slate-900/60 border-slate-800 text-slate-300 shadow-xl'
+                      }`}>
                       <div className="w-12 h-12 rounded-2xl bg-rose-600/10 text-rose-500 flex items-center justify-center mx-auto">
                         <FileText className="w-6 h-6" />
                       </div>
@@ -1441,19 +1428,17 @@ export default function Home() {
                         return (
                           <div
                             key={ass.id}
-                            className={`p-5 rounded-xl border flex flex-col justify-between ${
-                              theme === 'bright'
-                                ? 'bg-white border-slate-200/90 shadow-sm text-slate-900'
-                                : 'bg-[#0e0e13] border-slate-800 shadow-xl text-white'
-                            }`}
+                            className={`p-5 rounded-xl border flex flex-col justify-between ${theme === 'bright'
+                              ? 'bg-white border-slate-200/90 shadow-sm text-slate-900'
+                              : 'bg-[#0e0e13] border-slate-800 shadow-xl text-white'
+                              }`}
                           >
                             <div>
                               <div className="flex items-center justify-between mb-2">
-                                <span className={`font-mono text-xs font-bold px-2 py-0.5 rounded border ${
-                                  theme === 'bright'
-                                    ? 'bg-slate-100 text-slate-700 border-slate-200'
-                                    : 'bg-slate-900 text-slate-300 border-slate-800'
-                                }`}>
+                                <span className={`font-mono text-xs font-bold px-2 py-0.5 rounded border ${theme === 'bright'
+                                  ? 'bg-slate-100 text-slate-700 border-slate-200'
+                                  : 'bg-slate-900 text-slate-300 border-slate-800'
+                                  }`}>
                                   {ass.athleteCode}
                                 </span>
                                 <span className="text-xs font-bold text-rose-500">
@@ -1466,19 +1451,17 @@ export default function Home() {
                               </p>
                             </div>
 
-                            <div className={`mt-4 pt-3 border-t flex items-center justify-between ${
-                              theme === 'bright' ? 'border-slate-100' : 'border-slate-800'
-                            }`}>
+                            <div className={`mt-4 pt-3 border-t flex items-center justify-between ${theme === 'bright' ? 'border-slate-100' : 'border-slate-800'
+                              }`}>
                               <span className={`text-xs ${theme === 'bright' ? 'text-slate-500' : 'text-slate-400'}`}>
                                 Coach: {ass.coachName}
                               </span>
                               <button
                                 onClick={() => setReportModalAssessment(ass)}
-                                className={`px-3.5 py-1.5 text-xs font-bold rounded-lg border transition ${
-                                  theme === 'bright'
-                                    ? 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
-                                    : 'bg-slate-900 border-slate-700 text-white hover:bg-slate-800'
-                                }`}
+                                className={`px-3.5 py-1.5 text-xs font-bold rounded-lg border transition ${theme === 'bright'
+                                  ? 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
+                                  : 'bg-slate-900 border-slate-700 text-white hover:bg-slate-800'
+                                  }`}
                               >
                                 Generate A4 Dossier
                               </button>

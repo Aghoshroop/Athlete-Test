@@ -3,9 +3,11 @@
 import React from 'react';
 import { Search } from 'lucide-react';
 import { MULTI_SPORTS_CATALOG, SportZone } from '@/types/zone';
+import { ALL_COMPETITION_GROUPS, COMPETITION_GROUPS_INFO } from '@/types/athlete';
 
 export interface DashboardFilterState {
   searchQuery: string;
+  competitionCategory: string;
   eventGroup: string;
   squad: string;
   status: string;
@@ -101,6 +103,25 @@ export function FilterBar({
             <option value="long_distance">Long Distance</option>
           </select>
         )}
+
+        {/* Competition Group Category */}
+        <select
+          value={filters.competitionCategory}
+          onChange={(e) => onFilterChange({ ...filters, competitionCategory: e.target.value })}
+          className={`w-full sm:w-auto px-2.5 py-2 sm:py-1.5 text-xs rounded-lg font-medium focus:ring-1 focus:ring-red-500 focus:outline-hidden transition-colors ${
+            isBright
+              ? 'bg-slate-50 border border-slate-200 text-slate-800'
+              : 'bg-slate-950 border border-slate-800 text-slate-200'
+          }`}
+          title="Filter by Competition Category Group"
+        >
+          <option value="all">All Group Categories</option>
+          {ALL_COMPETITION_GROUPS.map((grp) => (
+            <option key={grp} value={grp}>
+              {COMPETITION_GROUPS_INFO[grp].label}
+            </option>
+          ))}
+        </select>
 
         {/* Status */}
         <select

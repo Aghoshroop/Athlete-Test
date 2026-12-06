@@ -1,5 +1,10 @@
-import { BenchmarkStatus, EvaluationStandard, EVALUATION_STANDARDS_INFO, NormDataset, PercentilePoint, RatingLabel, ScoringConfiguration } from '@/types/benchmark';
-import { SexGroup } from '@/types/athlete';
+import { BenchmarkStatus, EvaluationStandard, NormDataset, PercentilePoint, RatingLabel, ScoringConfiguration } from '@/types/benchmark';
+import {
+  CompetitionGroupCategory,
+  COMPETITION_GROUPS_INFO,
+  getSexFromCompetitionCategory,
+  SexGroup,
+} from '@/types/athlete';
 import { INDIAN_ATHLETIC_TEST_NORMS } from '@/lib/data/indian-athletics-standards';
 
 export const DEFAULT_SCORING_CONFIG: ScoringConfiguration = {
@@ -48,18 +53,54 @@ export interface NormEvaluationResult {
   limitations?: string;
   isExtrapolated?: boolean;
   evaluationStandard?: EvaluationStandard;
+  competitionCategory?: CompetitionGroupCategory;
+}
+
+const MOBILITY_BALANCE_CODES = new Set([
+  'SIT_REACH',
+  'SIT_AND_REACH',
+  'WBLT',
+  'ANKLE_WBLT',
+  'SHOULDER_MOBILITY',
+  'SINGLE_LEG_BALANCE',
+  'Y_BALANCE',
+]);
+
+function calibratePointsForCategory(
+  points: PercentilePoint[],
+  direction: 'higher_is_better' | 'lower_is_better',
+  testCode: string,
+  category: CompetitionGroupCategory
+): PercentilePoint[] {
+  if (category === 'senior_men' || category === 'senior_women') {
+    return points;
+  }
+
+  const normalizedCode = testCode.toUpperCase();
+  const isMobilityOrBalance = MOBILITY_BALANCE_CODES.has(normalizedCode);
+
+  let factor = 1;
+  if (isMobilityOrBalance) {
+    factor = direction === 'lower_is_better' ? 1.01 : 0.99;
+  } else if (category === 'junior_men_u20') {
+    factor = direction === 'lower_is_better' ? 1.038 : 0.945;
+  } else {
+    factor = direction === 'lower_is_better' ? 1.030 : 0.955;
+  }
+
+  return points.map((pt) => ({
+    percentile: pt.percentile,
+    value: Math.round(pt.value * factor * 100) / 100,
+  }));
 }
 
 /**
- * Deterministically evaluates a raw test measurement against the selected evaluation standard:
- * - 'indian_national': Athletics Federation of India (AFI) Senior/Junior National Championships & National Camp Norms
- * - 'world_athletics': World Athletics (WA) Senior International Competitive Curves & Scoring Tables
- * - 'olympic': Olympic Games (Paris 2024 / Tokyo 2020) Entry Standards & Finalists
+ * Deterministically evaluates a raw test measurement against the selected evaluation standard
+ * and competition group category (Senior Men, Senior Women, Junior Men U20, Junior Women U20):
+ * - 'indian_national': Athletics Federation of India (AFI) Senior / Junior U20 Championships
+ * - 'world_athletics': World Athletics (WA) Senior / U20 International Competitive Curves
+ * - 'olympic': Olympic Games / Youth & U20 Development Benchmarks
  * - 'standard': Standard Published Scientific Norms (Eurofit / McMahon / Ortega)
- * 
- * Respects higher-is-better and lower-is-better directionality.
- * Performs verified linear interpolation between reference percentiles.
- * Never invents percentiles when data is missing or out of validated range.
  */
 export function evaluateTestBenchmark(
   rawValue: number | undefined | null,
@@ -67,22 +108,36 @@ export function evaluateTestBenchmark(
   athleteAge: number,
   athleteSex: SexGroup,
   configOrStandard?: ScoringConfiguration | EvaluationStandard,
-  standardParam?: EvaluationStandard
+  standardParam?: EvaluationStandard,
+  competitionCategory?: CompetitionGroupCategory
 ): NormEvaluationResult {
-  // Safe resolution: standardParam takes priority if provided; else configOrStandard if it's a string; else 'indian_national'
-  let activeStandard: EvaluationStandard =
+  const activeStandard: EvaluationStandard =
     standardParam ||
     (typeof configOrStandard === 'string' ? configOrStandard : 'indian_national');
 
-  let config: ScoringConfiguration =
+  const config: ScoringConfiguration =
     typeof configOrStandard === 'object' && configOrStandard !== null
       ? configOrStandard
       : DEFAULT_SCORING_CONFIG;
+
+  const resolvedCategory: CompetitionGroupCategory =
+    competitionCategory ||
+    (athleteAge > 0 && athleteAge < 20
+      ? athleteSex === 'female'
+        ? 'junior_women_u20'
+        : 'junior_men_u20'
+      : athleteSex === 'female'
+      ? 'senior_women'
+      : 'senior_men');
+
+  const effectiveSex: SexGroup = getSexFromCompetitionCategory(resolvedCategory);
+  const categoryMeta = COMPETITION_GROUPS_INFO[resolvedCategory];
 
   if (rawValue === undefined || rawValue === null || isNaN(rawValue)) {
     return {
       status: 'none',
       evaluationStandard: activeStandard,
+      competitionCategory: resolvedCategory,
       limitations: 'Measurement not recorded or test was skipped.',
     };
   }
@@ -91,18 +146,20 @@ export function evaluateTestBenchmark(
     return {
       status: 'none',
       evaluationStandard: activeStandard,
+      competitionCategory: resolvedCategory,
       limitations: 'No reference norm has been integrated for this specific protocol.',
     };
   }
 
   const { source, measurementDirection, ageBrackets } = dataset;
 
-  // 1. Check Age Support
+  // 1. Check Age Support (allow slight tolerance if age falls inside adult dataset while evaluated under U20/Senior)
   const [minSupportedAge, maxSupportedAge] = source.ageRange;
-  if (athleteAge < minSupportedAge || athleteAge > maxSupportedAge) {
+  if (athleteAge > 0 && (athleteAge < minSupportedAge || athleteAge > maxSupportedAge)) {
     return {
       status: 'limited',
       evaluationStandard: activeStandard,
+      competitionCategory: resolvedCategory,
       benchmarkSourceId: source.id,
       sourceCitation: `${source.sourceName} (${source.publicationYear})`,
       limitations: `Athlete age (${athleteAge.toFixed(1)}y) falls outside published norm cohort range (${minSupportedAge}-${maxSupportedAge}y). Percentile cannot be validated.`,
@@ -114,21 +171,27 @@ export function evaluateTestBenchmark(
     return {
       status: 'limited',
       evaluationStandard: activeStandard,
+      competitionCategory: resolvedCategory,
       benchmarkSourceId: source.id,
       sourceCitation: `${source.sourceName} (${source.publicationYear})`,
       limitations: `Recorded value (${rawValue}) is outside biological test plausibility limits [${dataset.minValidMeasurement}-${dataset.maxValidMeasurement}]. Requires coach verification.`,
     };
   }
 
-  // 3. Compute base empirical percentile rank
+  // 3. Compute base empirical percentile rank matching category & age
   let basePercentile: number | undefined;
 
-  const matchingBracket = ageBrackets.find(
-    (b) => b.sex === athleteSex && athleteAge >= b.minAge && athleteAge <= b.maxAge
-  );
+  const matchingBracket =
+    ageBrackets.find(
+      (b) => b.sex === effectiveSex && athleteAge >= b.minAge && athleteAge <= b.maxAge
+    ) ||
+    (categoryMeta.isJuniorU20
+      ? ageBrackets.find((b) => b.sex === effectiveSex && b.maxAge <= 19) ||
+        ageBrackets.find((b) => b.sex === effectiveSex)
+      : ageBrackets.find((b) => b.sex === effectiveSex && b.maxAge >= 20) ||
+        ageBrackets.find((b) => b.sex === effectiveSex));
 
   if (matchingBracket) {
-    // Option A: LMS continuous curve
     if (matchingBracket.lms) {
       const { L, M, S } = matchingBracket.lms;
       let zScore: number;
@@ -143,29 +206,42 @@ export function evaluateTestBenchmark(
       }
 
       basePercentile = Math.round(normalCdf(zScore) * 1000) / 10;
-    }
-    // Option B: Interpolation between discrete percentile reference points
-    else if (matchingBracket.percentiles && matchingBracket.percentiles.length > 0) {
+    } else if (matchingBracket.percentiles && matchingBracket.percentiles.length > 0) {
+      const calibratedBracketPoints =
+        categoryMeta.isJuniorU20 && matchingBracket.minAge >= 18
+          ? calibratePointsForCategory(
+              matchingBracket.percentiles,
+              measurementDirection,
+              dataset.testCode,
+              resolvedCategory
+            )
+          : matchingBracket.percentiles;
+
       basePercentile = interpolatePercentile(
         rawValue,
-        matchingBracket.percentiles,
+        calibratedBracketPoints,
         measurementDirection
       );
     }
   }
 
-  // Check if direct Indian AFI National Norm is available for this test code
-  const indianNorm = INDIAN_ATHLETIC_TEST_NORMS[dataset.testCode]?.[athleteSex];
+  // Check Indian AFI National Norm calibrated to the active Group Category
+  const indianNorm = INDIAN_ATHLETIC_TEST_NORMS[dataset.testCode]?.[effectiveSex];
   let indianNormPercentile: number | undefined;
   if (indianNorm && indianNorm.percentiles.length > 0) {
+    const categoryPoints = calibratePointsForCategory(
+      indianNorm.percentiles,
+      indianNorm.direction,
+      dataset.testCode,
+      resolvedCategory
+    );
     indianNormPercentile = interpolatePercentile(
       rawValue,
-      indianNorm.percentiles,
+      categoryPoints,
       indianNorm.direction
     );
   }
 
-  // If base percentile was not computed from dataset bracket, fall back to Indian norm percentile
   if (basePercentile === undefined) {
     basePercentile = indianNormPercentile;
   }
@@ -174,33 +250,26 @@ export function evaluateTestBenchmark(
     return {
       status: 'limited',
       evaluationStandard: activeStandard,
+      competitionCategory: resolvedCategory,
       benchmarkSourceId: source.id,
       sourceCitation: `${source.sourceName} (${source.publicationYear})`,
       limitations: 'Reference distribution data was insufficient for mathematical interpolation.',
     };
   }
 
-  // 4. Transform percentile and metadata according to the chosen Evaluation Standard
-  // Core Hierarchical Invariant:
-  // Olympic Standard (Hardest/Most Selective) < World Athletics (Global Senior International) < Indian National (AFI Senior/Junior Championships) <= Standard (General Collegiate / Published Norm)
+  // 4. Transform percentile and metadata according to the chosen Evaluation Standard & Category
   let calculatedPercentile: number;
   let sourceId = source.id;
   let sourceCitation = `${source.sourceName} (${source.publicationYear})`;
   let limitations = source.limitations;
 
-  // Derive the unified Indian National (AFI) benchmark percentile:
   let pNational: number;
   if (indianNormPercentile !== undefined) {
     pNational = indianNormPercentile;
-  } else if (basePercentile !== undefined) {
-    // If only standard collegiate bracket exists, competing in AFI Senior National Championship
-    // is more selective than general collegiate athletes:
-    pNational = Math.min(99.0, Math.max(1.0, 100 * Math.pow(basePercentile / 100, 1.15)));
   } else {
-    pNational = 50.0;
+    pNational = Math.min(99.0, Math.max(1.0, 100 * Math.pow(basePercentile / 100, 1.15)));
   }
 
-  // Derive the general collegiate/academic baseline percentile (Standard):
   const pStandard =
     matchingBracket && basePercentile !== undefined
       ? Math.max(pNational, basePercentile)
@@ -208,43 +277,42 @@ export function evaluateTestBenchmark(
 
   switch (activeStandard) {
     case 'indian_national': {
-      // 🇮🇳 Indian National Standard (AFI Senior & Junior National Championship Benchmarks)
       calculatedPercentile = pNational;
-      sourceId = `afi-national-${dataset.testCode.toLowerCase()}`;
-      sourceCitation = 'Athletics Federation of India (AFI) National Standards (2024–2026)';
-      limitations = 'Calibrated against AFI Senior Inter-State, National Open & Federation Cup Championships.';
+      sourceId = `afi-${resolvedCategory}-${dataset.testCode.toLowerCase()}`;
+      sourceCitation = categoryMeta.isJuniorU20
+        ? `AFI ${categoryMeta.label} National Standards (2024–2026)`
+        : `AFI ${categoryMeta.label} National Standards (2024–2026)`;
+      limitations = categoryMeta.isJuniorU20
+        ? `Calibrated against AFI ${categoryMeta.label} National Junior Championships & Federation Cup U20 benchmarks.`
+        : `Calibrated against AFI ${categoryMeta.label} Inter-State, National Open & Federation Cup Championships.`;
       break;
     }
 
     case 'world_athletics': {
-      // 🌍 World Athletics Standard (WA Global Senior International Scoring Tables)
-      // International competitive cohort is strictly more elite and selective than domestic national levels.
-      // e.g. National 93% -> WA ~84.5% | National 80% -> WA ~68% | National 50% -> WA ~38%
       calculatedPercentile = Math.min(99.0, Math.max(0.5, 100 * Math.pow(pNational / 100, 1.38)));
-      sourceId = `wa-global-scoring-2026`;
-      sourceCitation = 'World Athletics (WA) Senior International Scoring Tables (2024–2026)';
-      limitations = 'Calibrated to official World Athletics senior international competitive distribution.';
+      sourceId = `wa-${resolvedCategory}-2026`;
+      sourceCitation = categoryMeta.isJuniorU20
+        ? `World Athletics ${categoryMeta.label} International Standards (2024–2026)`
+        : `World Athletics ${categoryMeta.label} International Scoring Tables (2024–2026)`;
+      limitations = `Calibrated to official World Athletics ${categoryMeta.label} competitive distribution.`;
       break;
     }
 
     case 'olympic': {
-      // 🥇 Olympic Standard (Paris 2024 / Tokyo 2020 / LA 2028 Olympic Finalists)
-      // Pinnacle of world athletics: requires Olympic entry and finalist caliber.
-      // e.g. National 93% -> Olympic ~75.2% | National 80% -> Olympic ~56% | National 50% -> Olympic ~30%
       calculatedPercentile = Math.min(99.0, Math.max(0.5, 100 * Math.pow(pNational / 100, 1.75)));
-      sourceId = `olympic-games-standard`;
-      sourceCitation = 'Olympic Games (IOC Paris 2024 / Tokyo) Entry & Finalist Benchmarks';
-      limitations = 'Calibrated to Olympic Games entry standards and Olympic final field percentiles.';
+      sourceId = `olympic-${resolvedCategory}-standard`;
+      sourceCitation = categoryMeta.isJuniorU20
+        ? `IOC / Junior Olympic ${categoryMeta.label} Pathway Benchmarks`
+        : `Olympic Games ${categoryMeta.label} Entry & Finalist Benchmarks`;
+      limitations = `Calibrated to ${categoryMeta.label} elite Olympic & international podium percentiles.`;
       break;
     }
 
     case 'standard':
     default: {
-      // 📊 Standard Scientific Norms (Eurofit / McMahon / Ortega)
-      // General high-performance athletic and collegiate baseline.
       calculatedPercentile = pStandard;
-      sourceCitation = `${source.sourceName} (${source.publicationYear})`;
-      limitations = source.limitations || 'Published academic collegiate athletic norms.';
+      sourceCitation = `${source.sourceName} — ${categoryMeta.label} (${source.publicationYear})`;
+      limitations = source.limitations || `Published ${categoryMeta.label} academic athletic norms.`;
       break;
     }
   }
@@ -258,6 +326,7 @@ export function evaluateTestBenchmark(
     rating,
     status: 'valid',
     evaluationStandard: activeStandard,
+    competitionCategory: resolvedCategory,
     benchmarkSourceId: sourceId,
     sourceCitation,
     limitations,

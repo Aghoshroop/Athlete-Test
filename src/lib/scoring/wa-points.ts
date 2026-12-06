@@ -1,3 +1,13 @@
+import {
+  CompetitionGroupCategory,
+  COMPETITION_GROUPS_INFO,
+  getSexFromCompetitionCategory,
+  SexGroup,
+} from '@/types/athlete';
+import { EventGenderParameters } from '@/types/athletics';
+import { SEED_ATHLETICS_EVENTS } from '@/lib/data/seed-events';
+import { resolveEventCategoryParameters } from '@/lib/data/event-category-helpers';
+
 export interface WAPointCoefficients {
   a: number;
   b: number;
@@ -69,23 +79,163 @@ export const WA_OUTDOOR_TABLES: Record<'male' | 'female', Record<string, WAPoint
   },
 };
 
+export type TimingMethod = 'FAT' | 'hand' | 'transponder';
+
+export type CategoryPerformanceTier =
+  | 'World Elite / Podium'
+  | 'National Finalist / Medalist'
+  | 'State Championship Standard'
+  | 'Club / Emerging'
+  | 'Development'
+  | 'Unranked';
+
 export interface WAPointCalculationResult {
   points: number;
   isLegalForPoints: boolean;
   notes: string;
   tableVersion: string;
+  adjustedMark?: number;
+  handTimingOffsetAppliedSec?: number;
+  competitionCategory?: CompetitionGroupCategory;
+}
+
+export interface CategoryPerformanceEvaluation {
+  competitionCategory: CompetitionGroupCategory;
+  categoryLabel: string;
+  categoryShortLabel: string;
+  sex: SexGroup;
+  eventCode: string;
+  eventName: string;
+  rawMeasurement: number;
+  effectiveMark: number;
+  handTimingOffsetSec: number;
+  waPoints: number;
+  isLegalForPoints: boolean;
+  categoryPercentile: number;
+  categoryTier: CategoryPerformanceTier;
+  resolvedParameters?: EventGenderParameters;
+  implementOrHurdleLabel?: string;
+  notes: string;
+  tableVersion: string;
+}
+
+const SPRINT_24_HAND_OFFSET_EVENTS = new Set([
+  '50m',
+  '60m',
+  '100m',
+  '150m_trial',
+  '200m',
+  '60m_hurdles',
+  '100m_hurdles',
+  '110m_hurdles',
+]);
+
+const SPRINT_14_HAND_OFFSET_EVENTS = new Set([
+  '300m',
+  '300m_trial',
+  '400m',
+  '300m_hurdles',
+  '400m_hurdles',
+]);
+
+const CATEGORY_POINT_ANCHORS: Record<CompetitionGroupCategory, Array<[number, number]>> = {
+  senior_men: [
+    [0, 0.5],
+    [220, 5],
+    [460, 20],
+    [640, 40],
+    [800, 60],
+    [960, 80],
+    [1120, 95],
+    [1290, 99.5],
+  ],
+  senior_women: [
+    [0, 0.5],
+    [210, 5],
+    [450, 20],
+    [630, 40],
+    [790, 60],
+    [950, 80],
+    [1110, 95],
+    [1270, 99.5],
+  ],
+  junior_men_u20: [
+    [0, 0.5],
+    [180, 5],
+    [400, 20],
+    [570, 40],
+    [720, 60],
+    [870, 80],
+    [1020, 95],
+    [1180, 99.5],
+  ],
+  junior_women_u20: [
+    [0, 0.5],
+    [170, 5],
+    [390, 20],
+    [560, 40],
+    [710, 60],
+    [860, 80],
+    [1005, 95],
+    [1160, 99.5],
+  ],
+};
+
+function interpolateCategoryPercentile(
+  points: number,
+  category: CompetitionGroupCategory
+): number {
+  if (points <= 0) return 0;
+  const anchors = CATEGORY_POINT_ANCHORS[category];
+  if (points >= anchors[anchors.length - 1][0]) {
+    return anchors[anchors.length - 1][1];
+  }
+  for (let i = 0; i < anchors.length - 1; i++) {
+    const [p1, pct1] = anchors[i];
+    const [p2, pct2] = anchors[i + 1];
+    if (points >= p1 && points <= p2) {
+      const ratio = p2 === p1 ? 0 : (points - p1) / (p2 - p1);
+      return Number((pct1 + ratio * (pct2 - pct1)).toFixed(1));
+    }
+  }
+  return 0.5;
+}
+
+export function getCategoryTierFromPercentile(percentile: number): CategoryPerformanceTier {
+  if (percentile <= 0) return 'Unranked';
+  if (percentile >= 90) return 'World Elite / Podium';
+  if (percentile >= 75) return 'National Finalist / Medalist';
+  if (percentile >= 55) return 'State Championship Standard';
+  if (percentile >= 30) return 'Club / Emerging';
+  return 'Development';
+}
+
+export function getHandTimingConversionOffsetSec(
+  eventCode: string,
+  timingMethod: TimingMethod = 'FAT'
+): number {
+  if (timingMethod !== 'hand') return 0;
+  const norm = eventCode.toLowerCase().replace(/\s+/g, '_').replace(/-/g, '_');
+  if (SPRINT_24_HAND_OFFSET_EVENTS.has(norm)) return 0.24;
+  if (SPRINT_14_HAND_OFFSET_EVENTS.has(norm)) return 0.14;
+  return 0;
 }
 
 /**
  * Calculates official World Athletics performance points.
- * Handles wind penalty for sprints/jumps (> +2.0 m/s is not legal for records, though table points can be annotated).
+ * Supports SexGroup ('male' | 'female') or CompetitionGroupCategory ('senior_men' | 'senior_women' | 'junior_men_u20' | 'junior_women_u20').
+ * Applies WA hand-timing conversion (+0.24s <=200m & sprint hurdles, +0.14s 300m-400m) when timingMethod === 'hand'.
  */
 export function calculateWorldAthleticsPoints(
   eventCode: string,
   rawMeasurement: number, // seconds for track; meters for jumps/throws
-  sex: 'male' | 'female',
-  windMps?: number
+  sexOrCategory: SexGroup | CompetitionGroupCategory,
+  windMps?: number,
+  timingMethod: TimingMethod = 'FAT'
 ): WAPointCalculationResult {
+  const sex = getSexFromCompetitionCategory(sexOrCategory);
+  const competitionCategory: CompetitionGroupCategory | undefined =
+    sexOrCategory === 'male' || sexOrCategory === 'female' ? undefined : sexOrCategory;
   const normEventCode = eventCode.toLowerCase().replace(/\s+/g, '_').replace(/-/g, '_');
   const coeffs = WA_OUTDOOR_TABLES[sex]?.[normEventCode];
 
@@ -95,10 +245,16 @@ export function calculateWorldAthleticsPoints(
       isLegalForPoints: false,
       notes: `Event "${eventCode}" not in standard World Athletics scoring tables.`,
       tableVersion: 'WA_2022_OUTDOOR',
+      competitionCategory,
     };
   }
 
-  let mark = rawMeasurement;
+  const handOffset =
+    !coeffs.isField && rawMeasurement > 0
+      ? getHandTimingConversionOffsetSec(normEventCode, timingMethod)
+      : 0;
+
+  let mark = rawMeasurement > 0 ? rawMeasurement + handOffset : rawMeasurement;
   if (coeffs.unit === 'centimeters') {
     // If raw measurement was passed in meters, convert to cm
     if (mark < 25) {
@@ -120,14 +276,96 @@ export function calculateWorldAthleticsPoints(
   const isWindAssisted = windMps !== undefined && windMps > 2.0;
   const isLegalForPoints = !isWindAssisted;
 
-  const notes = isWindAssisted
-    ? `Wind assisted (+${windMps.toFixed(1)} m/s > +2.0 limit). Performance points calculated but marked invalid for official rankings.`
-    : 'Official legal performance points according to WA Tables.';
+  const noteParts: string[] = [];
+  if (handOffset > 0) {
+    noteParts.push(
+      `Hand-time converted (+${handOffset.toFixed(2)}s WA rule -> ${(rawMeasurement + handOffset).toFixed(2)}s equivalent).`
+    );
+  }
+  if (isWindAssisted) {
+    noteParts.push(
+      `Wind assisted (+${windMps.toFixed(1)} m/s > +2.0 limit). Performance points calculated but marked invalid for official rankings.`
+    );
+  } else {
+    const groupText = competitionCategory
+      ? ` (${COMPETITION_GROUPS_INFO[competitionCategory].label})`
+      : '';
+    noteParts.push(`Official legal performance points according to WA Tables${groupText}.`);
+  }
 
   return {
     points: Math.max(0, points),
     isLegalForPoints,
-    notes,
+    notes: noteParts.join(' '),
     tableVersion: 'WA_2022_OUTDOOR_TABLES',
+    adjustedMark: handOffset > 0 ? Number((rawMeasurement + handOffset).toFixed(2)) : rawMeasurement,
+    handTimingOffsetAppliedSec: handOffset,
+    competitionCategory,
+  };
+}
+
+/**
+ * Evaluates an athletic performance strictly within a Competition Group Category
+ * (Senior Men, Senior Women, Junior Men U20, Junior Women U20).
+ * Combines WA scoring, U20/Senior implement & hurdle specs, and category-calibrated percentile & tiering.
+ */
+export function evaluateCategoryPerformance(
+  eventCode: string,
+  rawMeasurement: number,
+  category: CompetitionGroupCategory,
+  windMps?: number,
+  timingMethod: TimingMethod = 'FAT'
+): CategoryPerformanceEvaluation {
+  const meta = COMPETITION_GROUPS_INFO[category];
+  const sex = getSexFromCompetitionCategory(category);
+  const normEventCode = eventCode.toLowerCase().replace(/\s+/g, '_').replace(/-/g, '_');
+
+  const matchedEvent = SEED_ATHLETICS_EVENTS.find(
+    (e) =>
+      e.code.toLowerCase() === normEventCode ||
+      e.id.toLowerCase() === normEventCode ||
+      e.name.toLowerCase() === eventCode.toLowerCase()
+  );
+
+  const resolvedParameters = matchedEvent
+    ? resolveEventCategoryParameters(matchedEvent, category)
+    : undefined;
+
+  const waRes = calculateWorldAthleticsPoints(
+    normEventCode,
+    rawMeasurement,
+    category,
+    windMps,
+    timingMethod
+  );
+
+  const categoryPercentile = interpolateCategoryPercentile(waRes.points, category);
+  const categoryTier = getCategoryTierFromPercentile(categoryPercentile);
+
+  let implementOrHurdleLabel: string | undefined;
+  if (resolvedParameters?.implementWeightKg !== undefined) {
+    implementOrHurdleLabel = `${resolvedParameters.implementWeightKg} kg Implement (${meta.shortLabel})`;
+  } else if (resolvedParameters?.hurdleHeightM !== undefined) {
+    implementOrHurdleLabel = `${resolvedParameters.hurdleHeightM} m Barriers (${meta.shortLabel})`;
+  }
+
+  return {
+    competitionCategory: category,
+    categoryLabel: meta.label,
+    categoryShortLabel: meta.shortLabel,
+    sex,
+    eventCode: normEventCode,
+    eventName: matchedEvent?.name ?? eventCode,
+    rawMeasurement,
+    effectiveMark: waRes.adjustedMark ?? rawMeasurement,
+    handTimingOffsetSec: waRes.handTimingOffsetAppliedSec ?? 0,
+    waPoints: waRes.points,
+    isLegalForPoints: waRes.isLegalForPoints,
+    categoryPercentile,
+    categoryTier,
+    resolvedParameters,
+    implementOrHurdleLabel,
+    notes: waRes.notes,
+    tableVersion: waRes.tableVersion,
   };
 }

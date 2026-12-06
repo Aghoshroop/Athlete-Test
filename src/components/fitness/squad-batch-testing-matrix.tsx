@@ -1,7 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { AthleteProfile, calculateAge } from '@/types/athlete';
+import {
+  AthleteProfile,
+  calculateAge,
+  resolveAthleteCompetitionCategory,
+} from '@/types/athlete';
 import { TestDefinition, FitnessCategory, FITNESS_CATEGORIES_INFO } from '@/types/fitness';
 import { Assessment, TestResultEntry } from '@/types/assessment';
 import { EvaluationStandard, EVALUATION_STANDARDS_INFO } from '@/types/benchmark';
@@ -232,7 +236,16 @@ export function SquadBatchTestingMatrix({
 
     const normDataset = db.getNormDatasetForTest(test.code);
     const age = calculateAge(athlete.dateOfBirth, testingDate);
-    const evalRes = evaluateTestBenchmark(val, normDataset, age, athlete.sex, evaluationStandard);
+    const competitionCategory = resolveAthleteCompetitionCategory(athlete, testingDate);
+    const evalRes = evaluateTestBenchmark(
+      val,
+      normDataset,
+      age,
+      athlete.sex,
+      evaluationStandard,
+      undefined,
+      competitionCategory
+    );
 
     return {
       rawValue: val,
@@ -241,6 +254,7 @@ export function SquadBatchTestingMatrix({
       status: evalRes.status,
       sourceCitation: evalRes.sourceCitation,
       sourceId: evalRes.benchmarkSourceId,
+      competitionCategory,
     };
   };
 
@@ -251,6 +265,7 @@ export function SquadBatchTestingMatrix({
   ): Assessment => {
     const athleteVals = matrixValues[athlete.id] || {};
     const age = calculateAge(athlete.dateOfBirth, testingDate);
+    const athleteCategory = resolveAthleteCompetitionCategory(athlete, testingDate);
 
     const testResults: TestResultEntry[] = selectedTests.map((t) => {
       const rawStr = athleteVals[t.id];
@@ -270,6 +285,7 @@ export function SquadBatchTestingMatrix({
         benchmarkSourceId: cellEval?.sourceId,
         benchmarkSourceTitle: cellEval?.sourceCitation,
         evaluationStandard,
+        competitionCategory: cellEval?.competitionCategory ?? athleteCategory,
         percentile: cellEval?.percentile,
         rating: cellEval?.rating,
         isMissing: !cellEval,
@@ -289,6 +305,7 @@ export function SquadBatchTestingMatrix({
       athleteName: athlete.fullName,
       athleteAge: age,
       sex: athlete.sex,
+      competitionCategory: athleteCategory,
       eventGroup: athlete.eventGroup,
       primaryEvent: athlete.primaryEventName,
       batteryId: 'battery-squad-matrix-session',

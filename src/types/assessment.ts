@@ -1,4 +1,5 @@
 import { BenchmarkStatus, EvaluationStandard, RatingLabel } from './benchmark';
+import { CompetitionGroupCategory } from './athlete';
 import { FitnessCategory } from './fitness';
 
 export type AssessmentStatus = 'draft' | 'validated' | 'finalized';
@@ -31,6 +32,7 @@ export interface TestResultEntry {
   benchmarkSourceId?: string;
   benchmarkSourceTitle?: string;
   evaluationStandard?: EvaluationStandard; // Indian National (AFI), World Athletics, Olympic, Standard
+  competitionCategory?: CompetitionGroupCategory; // Category cohort used for scoring (Senior vs U20 Junior)
   percentile?: number; // 0 to 100, undefined if benchmarkStatus === 'none'
   rating?: RatingLabel;
   
@@ -68,6 +70,7 @@ export interface Assessment {
   athleteName: string;
   athleteAge: number; // Exact age on testing date
   sex: 'male' | 'female';
+  competitionCategory?: CompetitionGroupCategory; // Active cohort (Senior Men/Women vs Junior Men/Women U20)
   eventGroup: string;
   primaryEvent: string;
   batteryId: string;
