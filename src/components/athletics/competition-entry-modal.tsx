@@ -274,7 +274,14 @@ export function CompetitionEntryModal({
                     <p className="text-slate-600"><span className="font-semibold text-slate-800">Hurdles:</span> {resolvedParams.hurdleHeightM}m ({resolvedParams.barrierCount || 10} barriers)</p>
                   )}
                   {resolvedParams.worldRecord && (
-                    <p className="text-slate-600"><span className="font-semibold text-slate-800">{resolvedCategory.startsWith('junior') ? 'U20 World Record:' : 'World Record:'}</span> {resolvedParams.worldRecord.mark} ({resolvedParams.worldRecord.athlete})</p>
+                    <p className="text-slate-600">
+                      <span className="font-semibold text-slate-800">
+                        {COMPETITION_GROUPS_INFO[resolvedCategory].isYouthOrJunior
+                          ? `${COMPETITION_GROUPS_INFO[resolvedCategory].division.toUpperCase()} World Record:`
+                          : 'World Record:'}
+                      </span>{' '}
+                      {resolvedParams.worldRecord.mark} ({resolvedParams.worldRecord.athlete})
+                    </p>
                   )}
                 </div>
               )}

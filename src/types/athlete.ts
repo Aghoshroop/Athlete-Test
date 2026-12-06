@@ -2,11 +2,17 @@ import type { SportZone } from './zone';
 
 export type SexGroup = 'male' | 'female';
 
+export type AgeDivision = 'senior' | 'u20' | 'u18' | 'u16';
+
 export type CompetitionGroupCategory =
   | 'senior_men'
   | 'senior_women'
   | 'junior_men_u20'
-  | 'junior_women_u20';
+  | 'junior_women_u20'
+  | 'youth_boys_u18'
+  | 'youth_girls_u18'
+  | 'sub_junior_boys_u16'
+  | 'sub_junior_girls_u16';
 
 export interface CompetitionGroupMeta {
   id: CompetitionGroupCategory;
@@ -14,8 +20,10 @@ export interface CompetitionGroupMeta {
   shortLabel: string;
   code: string;
   sex: SexGroup;
+  division: AgeDivision;
   ageRule: string;
   isJuniorU20: boolean;
+  isYouthOrJunior: boolean;
   description: string;
 }
 
@@ -26,8 +34,10 @@ export const COMPETITION_GROUPS_INFO: Record<CompetitionGroupCategory, Competiti
     shortLabel: 'Senior Men (M)',
     code: 'SR-M',
     sex: 'male',
+    division: 'senior',
     ageRule: '20+ / Open Senior',
     isJuniorU20: false,
+    isYouthOrJunior: false,
     description: 'Senior Men implements (7.26 kg SP, 2.00 kg DT, 1.067 m 110mH) & open senior standards.',
   },
   senior_women: {
@@ -36,8 +46,10 @@ export const COMPETITION_GROUPS_INFO: Record<CompetitionGroupCategory, Competiti
     shortLabel: 'Senior Women (F)',
     code: 'SR-F',
     sex: 'female',
+    division: 'senior',
     ageRule: '20+ / Open Senior',
     isJuniorU20: false,
+    isYouthOrJunior: false,
     description: 'Senior Women implements (4.00 kg SP, 1.00 kg DT, 0.838 m 100mH) & open senior standards.',
   },
   junior_men_u20: {
@@ -46,8 +58,10 @@ export const COMPETITION_GROUPS_INFO: Record<CompetitionGroupCategory, Competiti
     shortLabel: 'Junior Men U20',
     code: 'U20-M',
     sex: 'male',
-    ageRule: 'Under 20 (16–19y)',
+    division: 'u20',
+    ageRule: 'Below 20 (18–19y)',
     isJuniorU20: true,
+    isYouthOrJunior: true,
     description: 'Junior Men U20 implements (6.00 kg SP, 1.75 kg DT, 6.00 kg HT, 0.991 m 110mH) & U20 norms.',
   },
   junior_women_u20: {
@@ -56,9 +70,59 @@ export const COMPETITION_GROUPS_INFO: Record<CompetitionGroupCategory, Competiti
     shortLabel: 'Junior Women U20',
     code: 'U20-F',
     sex: 'female',
-    ageRule: 'Under 20 (16–19y)',
+    division: 'u20',
+    ageRule: 'Below 20 (18–19y)',
     isJuniorU20: true,
+    isYouthOrJunior: true,
     description: 'Junior Women U20 implements (4.00 kg SP, 1.00 kg DT, 0.838 m 100mH) & U20 norms.',
+  },
+  youth_boys_u18: {
+    id: 'youth_boys_u18',
+    label: 'Youth Boys U18',
+    shortLabel: 'Boys U18',
+    code: 'U18-B',
+    sex: 'male',
+    division: 'u18',
+    ageRule: 'Below 18 (16–17y)',
+    isJuniorU20: false,
+    isYouthOrJunior: true,
+    description: 'Youth Boys U18 implements (5.00 kg SP, 1.50 kg DT, 700 g JT, 0.914 m 110mH, 0.838 m 400mH) & U18 norms.',
+  },
+  youth_girls_u18: {
+    id: 'youth_girls_u18',
+    label: 'Youth Girls U18',
+    shortLabel: 'Girls U18',
+    code: 'U18-G',
+    sex: 'female',
+    division: 'u18',
+    ageRule: 'Below 18 (16–17y)',
+    isJuniorU20: false,
+    isYouthOrJunior: true,
+    description: 'Youth Girls U18 implements (3.00 kg SP/HT, 1.00 kg DT, 500 g JT, 0.762 m 100mH/400mH) & U18 norms.',
+  },
+  sub_junior_boys_u16: {
+    id: 'sub_junior_boys_u16',
+    label: 'Sub-Junior Boys U16',
+    shortLabel: 'Boys U16',
+    code: 'U16-B',
+    sex: 'male',
+    division: 'u16',
+    ageRule: 'Below 16 (<16y)',
+    isJuniorU20: false,
+    isYouthOrJunior: true,
+    description: 'Sub-Junior Boys U16 implements (4.00 kg SP, 1.25 kg DT, 600 g JT, 0.838 m Sprint Hurdles) & U16 norms.',
+  },
+  sub_junior_girls_u16: {
+    id: 'sub_junior_girls_u16',
+    label: 'Sub-Junior Girls U16',
+    shortLabel: 'Girls U16',
+    code: 'U16-G',
+    sex: 'female',
+    division: 'u16',
+    ageRule: 'Below 16 (<16y)',
+    isJuniorU20: false,
+    isYouthOrJunior: true,
+    description: 'Sub-Junior Girls U16 implements (3.00 kg SP, 1.00 kg DT, 500 g JT, 0.762 m 80mH/100mH) & U16 norms.',
   },
 };
 
@@ -67,6 +131,10 @@ export const ALL_COMPETITION_GROUPS: CompetitionGroupCategory[] = [
   'senior_women',
   'junior_men_u20',
   'junior_women_u20',
+  'youth_boys_u18',
+  'youth_girls_u18',
+  'sub_junior_boys_u16',
+  'sub_junior_girls_u16',
 ];
 
 export type AthleteStatus = 'active' | 'injured' | 'rehabilitation' | 'off-season' | 'retired';
@@ -179,10 +247,19 @@ export function calculateAgeInteger(dobString: string, targetDateString: string 
 export function getSexFromCompetitionCategory(
   category: CompetitionGroupCategory | 'male' | 'female'
 ): SexGroup {
-  if (category === 'female' || category === 'senior_women' || category === 'junior_women_u20') {
-    return 'female';
-  }
-  return 'male';
+  if (category === 'female') return 'female';
+  if (category === 'male') return 'male';
+  return COMPETITION_GROUPS_INFO[category]?.sex ?? 'male';
+}
+
+export function getCategoryForDivisionAndSex(
+  division: AgeDivision,
+  sex: SexGroup
+): CompetitionGroupCategory {
+  if (division === 'u16') return sex === 'female' ? 'sub_junior_girls_u16' : 'sub_junior_boys_u16';
+  if (division === 'u18') return sex === 'female' ? 'youth_girls_u18' : 'youth_boys_u18';
+  if (division === 'u20') return sex === 'female' ? 'junior_women_u20' : 'junior_men_u20';
+  return sex === 'female' ? 'senior_women' : 'senior_men';
 }
 
 export function suggestCompetitionCategory(
@@ -192,11 +269,17 @@ export function suggestCompetitionCategory(
 ): CompetitionGroupCategory {
   if (dobString) {
     const intAge = calculateAgeInteger(dobString, targetDateString);
-    if (intAge > 0 && intAge < 20) {
-      return sex === 'female' ? 'junior_women_u20' : 'junior_men_u20';
+    if (intAge > 0 && intAge < 16) {
+      return getCategoryForDivisionAndSex('u16', sex);
+    }
+    if (intAge >= 16 && intAge < 18) {
+      return getCategoryForDivisionAndSex('u18', sex);
+    }
+    if (intAge >= 18 && intAge < 20) {
+      return getCategoryForDivisionAndSex('u20', sex);
     }
   }
-  return sex === 'female' ? 'senior_women' : 'senior_men';
+  return getCategoryForDivisionAndSex('senior', sex);
 }
 
 export function resolveAthleteCompetitionCategory(

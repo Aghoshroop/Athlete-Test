@@ -2,6 +2,7 @@ import { BenchmarkStatus, EvaluationStandard, NormDataset, PercentilePoint, Rati
 import {
   CompetitionGroupCategory,
   COMPETITION_GROUPS_INFO,
+  getCategoryForDivisionAndSex,
   getSexFromCompetitionCategory,
   SexGroup,
 } from '@/types/athlete';
@@ -66,27 +67,41 @@ const MOBILITY_BALANCE_CODES = new Set([
   'Y_BALANCE',
 ]);
 
+const CATEGORY_CALIBRATION_FACTORS: Record<
+  CompetitionGroupCategory,
+  { lower: number; higher: number; mobilityLower: number; mobilityHigher: number }
+> = {
+  senior_men: { lower: 1.0, higher: 1.0, mobilityLower: 1.0, mobilityHigher: 1.0 },
+  senior_women: { lower: 1.0, higher: 1.0, mobilityLower: 1.0, mobilityHigher: 1.0 },
+  junior_men_u20: { lower: 1.038, higher: 0.945, mobilityLower: 1.01, mobilityHigher: 0.99 },
+  junior_women_u20: { lower: 1.03, higher: 0.955, mobilityLower: 1.01, mobilityHigher: 0.99 },
+  youth_boys_u18: { lower: 1.078, higher: 0.885, mobilityLower: 1.02, mobilityHigher: 0.985 },
+  youth_girls_u18: { lower: 1.062, higher: 0.905, mobilityLower: 1.015, mobilityHigher: 0.99 },
+  sub_junior_boys_u16: { lower: 1.135, higher: 0.82, mobilityLower: 1.025, mobilityHigher: 0.98 },
+  sub_junior_girls_u16: { lower: 1.108, higher: 0.85, mobilityLower: 1.02, mobilityHigher: 0.985 },
+};
+
 function calibratePointsForCategory(
   points: PercentilePoint[],
   direction: 'higher_is_better' | 'lower_is_better',
   testCode: string,
   category: CompetitionGroupCategory
 ): PercentilePoint[] {
-  if (category === 'senior_men' || category === 'senior_women') {
+  const weights = CATEGORY_CALIBRATION_FACTORS[category];
+  if (!weights || category === 'senior_men' || category === 'senior_women') {
     return points;
   }
 
   const normalizedCode = testCode.toUpperCase();
   const isMobilityOrBalance = MOBILITY_BALANCE_CODES.has(normalizedCode);
 
-  let factor = 1;
-  if (isMobilityOrBalance) {
-    factor = direction === 'lower_is_better' ? 1.01 : 0.99;
-  } else if (category === 'junior_men_u20') {
-    factor = direction === 'lower_is_better' ? 1.038 : 0.945;
-  } else {
-    factor = direction === 'lower_is_better' ? 1.030 : 0.955;
-  }
+  const factor = isMobilityOrBalance
+    ? direction === 'lower_is_better'
+      ? weights.mobilityLower
+      : weights.mobilityHigher
+    : direction === 'lower_is_better'
+    ? weights.lower
+    : weights.higher;
 
   return points.map((pt) => ({
     percentile: pt.percentile,
@@ -122,13 +137,13 @@ export function evaluateTestBenchmark(
 
   const resolvedCategory: CompetitionGroupCategory =
     competitionCategory ||
-    (athleteAge > 0 && athleteAge < 20
-      ? athleteSex === 'female'
-        ? 'junior_women_u20'
-        : 'junior_men_u20'
-      : athleteSex === 'female'
-      ? 'senior_women'
-      : 'senior_men');
+    (athleteAge > 0 && athleteAge < 16
+      ? getCategoryForDivisionAndSex('u16', athleteSex)
+      : athleteAge >= 16 && athleteAge < 18
+      ? getCategoryForDivisionAndSex('u18', athleteSex)
+      : athleteAge >= 18 && athleteAge < 20
+      ? getCategoryForDivisionAndSex('u20', athleteSex)
+      : getCategoryForDivisionAndSex('senior', athleteSex));
 
   const effectiveSex: SexGroup = getSexFromCompetitionCategory(resolvedCategory);
   const categoryMeta = COMPETITION_GROUPS_INFO[resolvedCategory];
@@ -153,9 +168,14 @@ export function evaluateTestBenchmark(
 
   const { source, measurementDirection, ageBrackets } = dataset;
 
-  // 1. Check Age Support (allow slight tolerance if age falls inside adult dataset while evaluated under U20/Senior)
+  const indianNorm = INDIAN_ATHLETIC_TEST_NORMS[dataset.testCode]?.[effectiveSex];
+
+  // 1. Check Age Support (allow calibrated AFI/WA/Olympic evaluation down to age 10 when national norm exists)
   const [minSupportedAge, maxSupportedAge] = source.ageRange;
-  if (athleteAge > 0 && (athleteAge < minSupportedAge || athleteAge > maxSupportedAge)) {
+  const allowYouthNationalFallback =
+    activeStandard !== 'standard' && Boolean(indianNorm) && athleteAge >= 10 && athleteAge <= 40;
+
+  if (!allowYouthNationalFallback && athleteAge > 0 && (athleteAge < minSupportedAge || athleteAge > maxSupportedAge)) {
     return {
       status: 'limited',
       evaluationStandard: activeStandard,
@@ -181,11 +201,12 @@ export function evaluateTestBenchmark(
   // 3. Compute base empirical percentile rank matching category & age
   let basePercentile: number | undefined;
 
+  const isYouthOrJunior = categoryMeta.isYouthOrJunior;
   const matchingBracket =
     ageBrackets.find(
       (b) => b.sex === effectiveSex && athleteAge >= b.minAge && athleteAge <= b.maxAge
     ) ||
-    (categoryMeta.isJuniorU20
+    (isYouthOrJunior
       ? ageBrackets.find((b) => b.sex === effectiveSex && b.maxAge <= 19) ||
         ageBrackets.find((b) => b.sex === effectiveSex)
       : ageBrackets.find((b) => b.sex === effectiveSex && b.maxAge >= 20) ||
@@ -207,15 +228,19 @@ export function evaluateTestBenchmark(
 
       basePercentile = Math.round(normalCdf(zScore) * 1000) / 10;
     } else if (matchingBracket.percentiles && matchingBracket.percentiles.length > 0) {
-      const calibratedBracketPoints =
-        categoryMeta.isJuniorU20 && matchingBracket.minAge >= 18
-          ? calibratePointsForCategory(
-              matchingBracket.percentiles,
-              measurementDirection,
-              dataset.testCode,
-              resolvedCategory
-            )
-          : matchingBracket.percentiles;
+      const shouldCalibrateBracket =
+        categoryMeta.division === 'u16' ||
+        categoryMeta.division === 'u18' ||
+        (categoryMeta.division === 'u20' && matchingBracket.minAge >= 18);
+
+      const calibratedBracketPoints = shouldCalibrateBracket
+        ? calibratePointsForCategory(
+            matchingBracket.percentiles,
+            measurementDirection,
+            dataset.testCode,
+            resolvedCategory
+          )
+        : matchingBracket.percentiles;
 
       basePercentile = interpolatePercentile(
         rawValue,
@@ -226,7 +251,6 @@ export function evaluateTestBenchmark(
   }
 
   // Check Indian AFI National Norm calibrated to the active Group Category
-  const indianNorm = INDIAN_ATHLETIC_TEST_NORMS[dataset.testCode]?.[effectiveSex];
   let indianNormPercentile: number | undefined;
   if (indianNorm && indianNorm.percentiles.length > 0) {
     const categoryPoints = calibratePointsForCategory(
@@ -279,11 +303,9 @@ export function evaluateTestBenchmark(
     case 'indian_national': {
       calculatedPercentile = pNational;
       sourceId = `afi-${resolvedCategory}-${dataset.testCode.toLowerCase()}`;
-      sourceCitation = categoryMeta.isJuniorU20
-        ? `AFI ${categoryMeta.label} National Standards (2024–2026)`
-        : `AFI ${categoryMeta.label} National Standards (2024–2026)`;
-      limitations = categoryMeta.isJuniorU20
-        ? `Calibrated against AFI ${categoryMeta.label} National Junior Championships & Federation Cup U20 benchmarks.`
+      sourceCitation = `AFI ${categoryMeta.label} National Standards (2024–2026)`;
+      limitations = isYouthOrJunior
+        ? `Calibrated against AFI ${categoryMeta.label} National Junior/Youth & NIDJAM Championships benchmarks.`
         : `Calibrated against AFI ${categoryMeta.label} Inter-State, National Open & Federation Cup Championships.`;
       break;
     }
@@ -291,7 +313,7 @@ export function evaluateTestBenchmark(
     case 'world_athletics': {
       calculatedPercentile = Math.min(99.0, Math.max(0.5, 100 * Math.pow(pNational / 100, 1.38)));
       sourceId = `wa-${resolvedCategory}-2026`;
-      sourceCitation = categoryMeta.isJuniorU20
+      sourceCitation = isYouthOrJunior
         ? `World Athletics ${categoryMeta.label} International Standards (2024–2026)`
         : `World Athletics ${categoryMeta.label} International Scoring Tables (2024–2026)`;
       limitations = `Calibrated to official World Athletics ${categoryMeta.label} competitive distribution.`;
@@ -301,8 +323,8 @@ export function evaluateTestBenchmark(
     case 'olympic': {
       calculatedPercentile = Math.min(99.0, Math.max(0.5, 100 * Math.pow(pNational / 100, 1.75)));
       sourceId = `olympic-${resolvedCategory}-standard`;
-      sourceCitation = categoryMeta.isJuniorU20
-        ? `IOC / Junior Olympic ${categoryMeta.label} Pathway Benchmarks`
+      sourceCitation = isYouthOrJunior
+        ? `IOC / Youth Olympic ${categoryMeta.label} Pathway Benchmarks`
         : `Olympic Games ${categoryMeta.label} Entry & Finalist Benchmarks`;
       limitations = `Calibrated to ${categoryMeta.label} elite Olympic & international podium percentiles.`;
       break;

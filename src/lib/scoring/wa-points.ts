@@ -179,6 +179,46 @@ const CATEGORY_POINT_ANCHORS: Record<CompetitionGroupCategory, Array<[number, nu
     [1005, 95],
     [1160, 99.5],
   ],
+  youth_boys_u18: [
+    [0, 0.5],
+    [140, 5],
+    [330, 20],
+    [490, 40],
+    [640, 60],
+    [780, 80],
+    [920, 95],
+    [1080, 99.5],
+  ],
+  youth_girls_u18: [
+    [0, 0.5],
+    [135, 5],
+    [320, 20],
+    [480, 40],
+    [630, 60],
+    [770, 80],
+    [910, 95],
+    [1065, 99.5],
+  ],
+  sub_junior_boys_u16: [
+    [0, 0.5],
+    [100, 5],
+    [250, 20],
+    [390, 40],
+    [530, 60],
+    [665, 80],
+    [800, 95],
+    [960, 99.5],
+  ],
+  sub_junior_girls_u16: [
+    [0, 0.5],
+    [95, 5],
+    [240, 20],
+    [380, 40],
+    [520, 60],
+    [655, 80],
+    [790, 95],
+    [950, 99.5],
+  ],
 };
 
 function interpolateCategoryPercentile(
@@ -223,7 +263,7 @@ export function getHandTimingConversionOffsetSec(
 
 /**
  * Calculates official World Athletics performance points.
- * Supports SexGroup ('male' | 'female') or CompetitionGroupCategory ('senior_men' | 'senior_women' | 'junior_men_u20' | 'junior_women_u20').
+ * Supports SexGroup ('male' | 'female') or any CompetitionGroupCategory (Senior, U20, U18, U16).
  * Applies WA hand-timing conversion (+0.24s <=200m & sprint hurdles, +0.14s 300m-400m) when timingMethod === 'hand'.
  */
 export function calculateWorldAthleticsPoints(
@@ -305,9 +345,9 @@ export function calculateWorldAthleticsPoints(
 }
 
 /**
- * Evaluates an athletic performance strictly within a Competition Group Category
- * (Senior Men, Senior Women, Junior Men U20, Junior Women U20).
- * Combines WA scoring, U20/Senior implement & hurdle specs, and category-calibrated percentile & tiering.
+ * Evaluates an athletic performance strictly within any of the 8 Competition Group Categories
+ * (Senior Men/Women, Junior U20, Youth U18, Sub-Junior U16).
+ * Combines WA scoring, division implement & hurdle specs, and category-calibrated percentile & tiering.
  */
 export function evaluateCategoryPerformance(
   eventCode: string,

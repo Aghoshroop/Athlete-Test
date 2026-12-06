@@ -4,9 +4,11 @@ import React, { useState } from 'react';
 import { SEED_ATHLETICS_EVENTS } from '@/lib/data/seed-events';
 import { INDIAN_RECORDS_BY_CODE, INDIAN_NATIONAL_RECORDS, IndianNationalRecord } from '@/lib/data/indian-athletics-standards';
 import {
+  AgeDivision,
   ALL_COMPETITION_GROUPS,
   COMPETITION_GROUPS_INFO,
   CompetitionGroupCategory,
+  getCategoryForDivisionAndSex,
   getSexFromCompetitionCategory,
 } from '@/types/athlete';
 import {
@@ -37,6 +39,7 @@ export function EventsSpecificationCatalog({ theme = 'bright' }: EventsSpecifica
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [viewMode, setViewMode] = useState<'cards' | 'comparison'>('cards');
+  const [comparisonPreset, setComparisonPreset] = useState<'men_progression' | 'women_progression' | 'division_pair'>('men_progression');
 
   // Helper to match Indian National Records
   const getIndianRecord = (evt: { code: string; name: string; genderParameters?: any }): IndianNationalRecord | undefined => {
@@ -140,11 +143,11 @@ export function EventsSpecificationCatalog({ theme = 'bright' }: EventsSpecifica
             </h3>
           </div>
           <p className={`text-xs mt-1 ${isBright ? 'text-slate-500' : 'text-slate-400'}`}>
-            Official World Athletics &amp; Olympic standards across Senior Men, Senior Women, Junior Men U20 &amp; Junior Women U20
+            Official World Athletics, Youth &amp; AFI specs across Senior (20+), Junior U20, Youth U18 &amp; Sub-Junior U16
           </p>
         </div>
 
-        {/* 4-Group Toggle & Comparison Mode */}
+        {/* 8-Group Toggle & Comparison Mode */}
         <div className="flex flex-wrap items-center gap-2">
           <div className={`p-1 rounded-xl flex flex-wrap items-center gap-1 border ${
             isBright ? 'bg-slate-100 border-slate-200' : 'bg-slate-900 border-slate-800'
@@ -157,7 +160,7 @@ export function EventsSpecificationCatalog({ theme = 'bright' }: EventsSpecifica
                   key={grp}
                   type="button"
                   onClick={() => setSelectedGroup(grp)}
-                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                  className={`px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-bold transition flex items-center gap-1 ${
                     isSelected
                       ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-xs'
                       : isBright
@@ -182,7 +185,7 @@ export function EventsSpecificationCatalog({ theme = 'bright' }: EventsSpecifica
                 : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
             }`}
           >
-            {viewMode === 'comparison' ? '✓ Comparing All 4 Categories' : 'Compare All 4 Categories'}
+            {viewMode === 'comparison' ? '✓ Comparing Divisions' : 'Compare Senior / U20 / U18 / U16'}
           </button>
         </div>
       </div>
@@ -237,12 +240,12 @@ export function EventsSpecificationCatalog({ theme = 'bright' }: EventsSpecifica
           {filteredEvents.map((evt) => {
             const isFemaleExclusive = evt.id === 'evt-100mh' || evt.code === '100m_hurdles' || evt.name.toLowerCase().includes('(women)') || evt.code === 'heptathlon';
             const isMaleExclusive = evt.id === 'evt-110mh' || evt.code === '110m_hurdles' || evt.name.toLowerCase().includes('(men)') || evt.code === 'decathlon';
-            const isU20Selected = selectedGroup.startsWith('junior');
+            const selectedMeta = COMPETITION_GROUPS_INFO[selectedGroup];
 
             const effectiveGroup: CompetitionGroupCategory = isFemaleExclusive
-              ? isU20Selected ? 'junior_women_u20' : 'senior_women'
+              ? getCategoryForDivisionAndSex(selectedMeta.division, 'female')
               : isMaleExclusive
-              ? isU20Selected ? 'junior_men_u20' : 'senior_men'
+              ? getCategoryForDivisionAndSex(selectedMeta.division, 'male')
               : selectedGroup;
 
             const effectiveGender: 'male' | 'female' = getSexFromCompetitionCategory(effectiveGroup);
@@ -264,7 +267,11 @@ export function EventsSpecificationCatalog({ theme = 'bright' }: EventsSpecifica
                       {evt.category} • {evt.eventGroup}
                     </span>
                     <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                      effectiveGroup.startsWith('junior')
+                      groupMeta.division === 'u16'
+                        ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300'
+                        : groupMeta.division === 'u18'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                        : groupMeta.division === 'u20'
                         ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
                         : effectiveGender === 'male'
                         ? 'bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400'
@@ -335,12 +342,12 @@ export function EventsSpecificationCatalog({ theme = 'bright' }: EventsSpecifica
 
                     {/* 🇮🇳 Indian Record */}
                     {(() => {
-                      if (effectiveGroup.startsWith('junior')) {
+                      if (groupMeta.isYouthOrJunior) {
                         if (!params?.indianRecord) return null;
                         return (
                           <div className="flex items-start justify-between gap-2 pt-1 border-t border-slate-200/50 dark:border-slate-800/80">
                             <span className="font-semibold flex items-center gap-1 shrink-0 text-amber-500">
-                              <span className="text-xs">🇮🇳</span> India U20:
+                              <span className="text-xs">🇮🇳</span> India {groupMeta.division.toUpperCase()}:
                             </span>
                             <span className="font-bold text-right text-amber-600 dark:text-amber-400">
                               {params.indianRecord.mark} <span className="font-normal text-[10px] text-slate-500 dark:text-slate-400">({params.indianRecord.athlete}, {params.indianRecord.year})</span>
@@ -407,164 +414,224 @@ export function EventsSpecificationCatalog({ theme = 'bright' }: EventsSpecifica
             );
           })}
         </div>
-      ) : (
-        /* Comparison View (All 4 Groups: Senior Men, Senior Women, Junior Men U20, Junior Women U20) */
-        <div className="w-full max-w-full min-w-0 overflow-hidden space-y-3">
-          {/* Mobile Comparison Cards (< md) */}
-          <div className="block md:hidden space-y-3 w-full max-w-full min-w-0">
-            {filteredEvents.map((evt) => {
-              const sm = resolveEventCategoryParameters(evt, 'senior_men');
-              const sw = resolveEventCategoryParameters(evt, 'senior_women');
-              const jm = resolveEventCategoryParameters(evt, 'junior_men_u20');
-              const jw = resolveEventCategoryParameters(evt, 'junior_women_u20');
+      ) : (() => {
+        /* Comparison View across All 8 Categories (Men/Boys Progression, Women/Girls Progression, or M vs F within Active Division) */
+          const activeDiv: AgeDivision = COMPETITION_GROUPS_INFO[selectedGroup].division;
+          const activeCols: Array<{
+            cat: CompetitionGroupCategory;
+            label: string;
+            badge: string;
+            accent: 'blue' | 'rose' | 'amber' | 'emerald' | 'purple';
+            indSex?: 'men' | 'women';
+          }> =
+            comparisonPreset === 'men_progression'
+              ? [
+                  { cat: 'senior_men', label: 'Senior Men', badge: 'SR-M', accent: 'blue', indSex: 'men' },
+                  { cat: 'junior_men_u20', label: 'Junior Men U20', badge: 'U20-M', accent: 'amber' },
+                  { cat: 'youth_boys_u18', label: 'Youth Boys U18', badge: 'U18-B', accent: 'emerald' },
+                  { cat: 'sub_junior_boys_u16', label: 'Sub-Jr Boys U16', badge: 'U16-B', accent: 'purple' },
+                ]
+              : comparisonPreset === 'women_progression'
+              ? [
+                  { cat: 'senior_women', label: 'Senior Women', badge: 'SR-F', accent: 'rose', indSex: 'women' },
+                  { cat: 'junior_women_u20', label: 'Junior Women U20', badge: 'U20-F', accent: 'amber' },
+                  { cat: 'youth_girls_u18', label: 'Youth Girls U18', badge: 'U18-G', accent: 'emerald' },
+                  { cat: 'sub_junior_girls_u16', label: 'Sub-Jr Girls U16', badge: 'U16-G', accent: 'purple' },
+                ]
+              : [
+                  {
+                    cat: getCategoryForDivisionAndSex(activeDiv, 'male'),
+                    label: COMPETITION_GROUPS_INFO[getCategoryForDivisionAndSex(activeDiv, 'male')].label,
+                    badge: COMPETITION_GROUPS_INFO[getCategoryForDivisionAndSex(activeDiv, 'male')].code,
+                    accent: 'blue',
+                    indSex: activeDiv === 'senior' ? 'men' : undefined,
+                  },
+                  {
+                    cat: getCategoryForDivisionAndSex(activeDiv, 'female'),
+                    label: COMPETITION_GROUPS_INFO[getCategoryForDivisionAndSex(activeDiv, 'female')].label,
+                    badge: COMPETITION_GROUPS_INFO[getCategoryForDivisionAndSex(activeDiv, 'female')].code,
+                    accent: 'rose',
+                    indSex: activeDiv === 'senior' ? 'women' : undefined,
+                  },
+                ];
 
-              return (
-                <div
-                  key={evt.id}
-                  className={`p-3 rounded-xl border w-full max-w-full overflow-hidden ${
-                    isBright ? 'bg-slate-50 border-slate-200' : 'bg-slate-900/70 border-slate-800'
-                  }`}
-                >
-                  {/* Card Event Header */}
-                  <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-200/80 dark:border-slate-800">
-                    <div>
-                      <h4 className="font-extrabold text-sm text-slate-900 dark:text-white leading-tight">
-                        {evt.name}
-                      </h4>
-                      <span className="text-[10px] text-slate-400 uppercase font-mono">
-                        {evt.category} • {evt.unit}
+          return (
+            <div className="w-full max-w-full min-w-0 overflow-hidden space-y-3">
+              {/* Comparison View Switcher */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                <span className={`text-xs font-semibold ${isBright ? 'text-slate-600' : 'text-slate-300'}`}>
+                  Compare Technical Parameters &amp; Standards Across Divisions:
+                </span>
+                <div className={`p-1 rounded-lg flex flex-wrap items-center gap-1 border text-[11px] font-bold ${
+                  isBright ? 'bg-slate-100 border-slate-200' : 'bg-slate-900 border-slate-800'
+                }`}>
+                  {[
+                    { id: 'men_progression' as const, label: 'Men / Boys (Sr → U20 → U18 → U16)' },
+                    { id: 'women_progression' as const, label: 'Women / Girls (Sr → U20 → U18 → U16)' },
+                    { id: 'division_pair' as const, label: `Active Division: ${activeDiv.toUpperCase()} (M vs F)` },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setComparisonPreset(opt.id)}
+                      className={`px-2.5 py-1 rounded-md transition ${
+                        comparisonPreset === opt.id
+                          ? 'bg-red-600 text-white shadow-xs'
+                          : isBright
+                          ? 'text-slate-600 hover:text-slate-900'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Mobile Comparison Cards (< md) */}
+              <div className="block md:hidden space-y-3 w-full max-w-full min-w-0">
+                {filteredEvents.map((evt) => (
+                  <div
+                    key={evt.id}
+                    className={`p-3 rounded-xl border w-full max-w-full overflow-hidden ${
+                      isBright ? 'bg-slate-50 border-slate-200' : 'bg-slate-900/70 border-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-200/80 dark:border-slate-800">
+                      <div>
+                        <h4 className="font-extrabold text-sm text-slate-900 dark:text-white leading-tight">
+                          {evt.name}
+                        </h4>
+                        <span className="text-[10px] text-slate-400 uppercase font-mono">
+                          {evt.category} • {evt.unit}
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-red-600/10 text-red-600 dark:text-rose-400 border border-red-500/20">
+                        {activeCols.length} Groups
                       </span>
                     </div>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-red-600/10 text-red-600 dark:text-rose-400 border border-red-500/20">
-                      4 Groups
-                    </span>
-                  </div>
 
-                  {/* 4-Group Micro-Grid */}
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    {[
-                      { label: 'Senior Men', badge: 'SR-M', params: sm, accent: 'blue', showInd: 'men' as const },
-                      { label: 'Senior Women', badge: 'SR-F', params: sw, accent: 'rose', showInd: 'women' as const },
-                      { label: 'Junior Men U20', badge: 'U20-M', params: jm, accent: 'amber', showInd: null },
-                      { label: 'Junior Women U20', badge: 'U20-F', params: jw, accent: 'emerald', showInd: null },
-                    ].map((col) => (
-                      <div
-                        key={col.badge}
-                        className={`p-2 rounded-lg border flex flex-col justify-between ${
-                          col.accent === 'blue'
-                            ? 'bg-blue-50/70 dark:bg-blue-950/20 border-blue-200/70 dark:border-blue-900/40'
-                            : col.accent === 'rose'
-                            ? 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-200/70 dark:border-rose-900/40'
-                            : col.accent === 'amber'
-                            ? 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-200/70 dark:border-amber-900/40'
-                            : 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200/70 dark:border-emerald-900/40'
-                        }`}
-                      >
-                        <div>
-                          <div className="text-[10px] font-black uppercase flex items-center justify-between text-slate-800 dark:text-slate-200">
-                            <span className="truncate">{col.label}</span>
-                            <span className="font-mono text-[9px] px-1 rounded bg-white/70 dark:bg-slate-900/60">{col.badge}</span>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      {activeCols.map((col) => {
+                        const params = resolveEventCategoryParameters(evt, col.cat);
+                        return (
+                          <div
+                            key={col.badge}
+                            className={`p-2 rounded-lg border flex flex-col justify-between ${
+                              col.accent === 'blue'
+                                ? 'bg-blue-50/70 dark:bg-blue-950/20 border-blue-200/70 dark:border-blue-900/40'
+                                : col.accent === 'rose'
+                                ? 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-200/70 dark:border-rose-900/40'
+                                : col.accent === 'amber'
+                                ? 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-200/70 dark:border-amber-900/40'
+                                : col.accent === 'emerald'
+                                ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200/70 dark:border-emerald-900/40'
+                                : 'bg-purple-50/70 dark:bg-purple-950/20 border-purple-200/70 dark:border-purple-900/40'
+                            }`}
+                          >
+                            <div>
+                              <div className="text-[10px] font-black uppercase flex items-center justify-between text-slate-800 dark:text-slate-200">
+                                <span className="truncate">{col.label}</span>
+                                <span className="font-mono text-[9px] px-1 rounded bg-white/70 dark:bg-slate-900/60">{col.badge}</span>
+                              </div>
+                              <div className="mt-1 text-[11px] text-slate-700 dark:text-slate-300">
+                                {params?.implementWeightKg !== undefined && (
+                                  <div><strong className="text-slate-500 text-[10px]">Weight:</strong> {params.implementWeightKg}kg</div>
+                                )}
+                                {params?.hurdleHeightM !== undefined && (
+                                  <div><strong className="text-slate-500 text-[10px]">Hurdles:</strong> {params.hurdleHeightM}m</div>
+                                )}
+                                {params?.implementWeightKg === undefined && params?.hurdleHeightM === undefined && (
+                                  <span className="text-slate-400 text-[10px]">Standard spec</span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="mt-1.5 pt-1 border-t border-slate-200/60 dark:border-slate-800/60 space-y-0.5 text-[10px] font-mono">
+                              {params?.worldRecord && (
+                                <div className="truncate">WR: <strong>{params.worldRecord.mark}</strong></div>
+                              )}
+                              {params?.benchmarks?.elite && (
+                                <div className="truncate text-emerald-700 dark:text-emerald-400">Elite: {params.benchmarks.elite}</div>
+                              )}
+                            </div>
                           </div>
-                          <div className="mt-1 text-[11px] text-slate-700 dark:text-slate-300">
-                            {col.params?.implementWeightKg !== undefined && (
-                              <div><strong className="text-slate-500 text-[10px]">Weight:</strong> {col.params.implementWeightKg}kg</div>
-                            )}
-                            {col.params?.hurdleHeightM !== undefined && (
-                              <div><strong className="text-slate-500 text-[10px]">Hurdles:</strong> {col.params.hurdleHeightM}m</div>
-                            )}
-                            {col.params?.implementWeightKg === undefined && col.params?.hurdleHeightM === undefined && (
-                              <span className="text-slate-400 text-[10px]">Standard spec</span>
-                            )}
-                          </div>
-                        </div>
-                        <div className="mt-1.5 pt-1 border-t border-slate-200/60 dark:border-slate-800/60 space-y-0.5 text-[10px] font-mono">
-                          {col.params?.worldRecord && (
-                            <div className="truncate">WR: <strong>{col.params.worldRecord.mark}</strong></div>
-                          )}
-                          {col.params?.benchmarks?.elite && (
-                            <div className="truncate text-emerald-700 dark:text-emerald-400">Elite: {col.params.benchmarks.elite}</div>
-                          )}
-                        </div>
-                      </div>
-                    ))}
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                ))}
+              </div>
 
-          {/* Desktop & Tablet Table (>= md) with Internal Scroll Container */}
-          <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 w-full max-w-full">
-            <table className="w-full min-w-[820px] text-xs text-left border-collapse">
-              <thead>
-                <tr className={`border-b ${isBright ? 'bg-slate-100 text-slate-700' : 'bg-slate-900 text-slate-300'}`}>
-                  <th className="p-3 font-bold">Athletics Discipline</th>
-                  <th className="p-3 font-bold text-blue-600 dark:text-blue-400">Senior Men</th>
-                  <th className="p-3 font-bold text-rose-600 dark:text-rose-400">Senior Women</th>
-                  <th className="p-3 font-bold text-amber-600 dark:text-amber-400">Junior Men (U20)</th>
-                  <th className="p-3 font-bold text-emerald-600 dark:text-emerald-400">Junior Women (U20)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {filteredEvents.map((evt) => {
-                  const sm = resolveEventCategoryParameters(evt, 'senior_men');
-                  const sw = resolveEventCategoryParameters(evt, 'senior_women');
-                  const jm = resolveEventCategoryParameters(evt, 'junior_men_u20');
-                  const jw = resolveEventCategoryParameters(evt, 'junior_women_u20');
-
-                  const renderGroupCell = (
-                    params: ReturnType<typeof resolveEventCategoryParameters>,
-                    ind?: { mark: string; athlete: string }
-                  ) => (
-                    <td className="p-3 align-top space-y-0.5">
-                      {params?.implementWeightKg !== undefined && (
-                        <div><strong>Implement:</strong> {params.implementWeightKg} kg</div>
-                      )}
-                      {params?.hurdleHeightM !== undefined && (
-                        <div><strong>Hurdles:</strong> {params.hurdleHeightM}m</div>
-                      )}
-                      {params?.worldRecord && (
-                        <div className="text-[11px]">
-                          <span className="font-bold text-amber-600 dark:text-amber-400">WR: {params.worldRecord.mark}</span>
-                          <span className="text-[10px] text-slate-400"> ({params.worldRecord.athlete})</span>
-                        </div>
-                      )}
-                      {ind && (
-                        <div className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
-                          🇮🇳 NR: {ind.mark} ({ind.athlete})
-                        </div>
-                      )}
-                      {params?.benchmarks?.elite && (
-                        <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                          Elite: {params.benchmarks.elite}
-                        </div>
-                      )}
-                      {!params && <span className="text-slate-400">—</span>}
-                    </td>
-                  );
-
-                  const indRec = getIndianRecord(evt);
-                  return (
-                    <tr
-                      key={evt.id}
-                      className={`transition ${isBright ? 'hover:bg-slate-50' : 'hover:bg-slate-900/60'}`}
-                    >
-                      <td className="p-3 align-top">
-                        <div className="font-bold text-slate-900 dark:text-white">{evt.name}</div>
-                        <div className="text-[10px] text-slate-400 uppercase font-mono">{evt.category} • {evt.unit}</div>
-                      </td>
-                      {renderGroupCell(sm, indRec?.men)}
-                      {renderGroupCell(sw, indRec?.women)}
-                      {renderGroupCell(jm, jm?.indianRecord)}
-                      {renderGroupCell(jw, jw?.indianRecord)}
+              {/* Desktop & Tablet Table (>= md) with Internal Scroll Container */}
+              <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 w-full max-w-full">
+                <table className="w-full min-w-[780px] text-xs text-left border-collapse">
+                  <thead>
+                    <tr className={`border-b ${isBright ? 'bg-slate-100 text-slate-700' : 'bg-slate-900 text-slate-300'}`}>
+                      <th className="p-3 font-bold">Athletics Discipline</th>
+                      {activeCols.map((col) => (
+                        <th key={col.badge} className="p-3 font-bold">
+                          {col.label}
+                        </th>
+                      ))}
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {filteredEvents.map((evt) => {
+                      const indRec = getIndianRecord(evt);
+                      return (
+                        <tr
+                          key={evt.id}
+                          className={`transition ${isBright ? 'hover:bg-slate-50' : 'hover:bg-slate-900/60'}`}
+                        >
+                          <td className="p-3 align-top">
+                            <div className="font-bold text-slate-900 dark:text-white">{evt.name}</div>
+                            <div className="text-[10px] text-slate-400 uppercase font-mono">{evt.category} • {evt.unit}</div>
+                          </td>
+                          {activeCols.map((col) => {
+                            const params = resolveEventCategoryParameters(evt, col.cat);
+                            const ind = col.indSex === 'men' ? indRec?.men : col.indSex === 'women' ? indRec?.women : params?.indianRecord;
+                            return (
+                              <td key={col.badge} className="p-3 align-top space-y-0.5">
+                                {params?.implementWeightKg !== undefined && (
+                                  <div><strong>Implement:</strong> {params.implementWeightKg} kg</div>
+                                )}
+                                {params?.hurdleHeightM !== undefined && (
+                                  <div><strong>Hurdles:</strong> {params.hurdleHeightM}m</div>
+                                )}
+                                {params?.worldRecord && (
+                                  <div className="text-[11px]">
+                                    <span className="font-bold text-amber-600 dark:text-amber-400">WR: {params.worldRecord.mark}</span>
+                                    <span className="text-[10px] text-slate-400"> ({params.worldRecord.athlete})</span>
+                                  </div>
+                                )}
+                                {ind && (
+                                  <div className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
+                                    🇮🇳 NR: {ind.mark} ({ind.athlete})
+                                  </div>
+                                )}
+                                {params?.qualifyingStandard && (
+                                  <div className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold">
+                                    Std: {params.qualifyingStandard}
+                                  </div>
+                                )}
+                                {params?.benchmarks?.elite && (
+                                  <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                                    Elite: {params.benchmarks.elite}
+                                  </div>
+                                )}
+                                {!params && <span className="text-slate-400">—</span>}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        })()}
     </div>
   );
 }

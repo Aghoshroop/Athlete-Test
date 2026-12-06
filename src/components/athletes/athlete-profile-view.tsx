@@ -182,7 +182,14 @@ export function AthleteProfileView({
             {(() => {
               const resolvedGroup = resolveAthleteCompetitionCategory(athlete);
               const groupMeta = getCompetitionGroupMeta(resolvedGroup);
-              const isU20 = groupMeta.isJuniorU20;
+              const badgeVariant =
+                groupMeta.division === 'u16'
+                  ? 'red'
+                  : groupMeta.division === 'u18'
+                  ? 'emerald'
+                  : groupMeta.division === 'u20'
+                  ? 'yellow'
+                  : 'blue';
               return (
                 <>
                   <div className="flex items-center gap-2 mb-1 flex-wrap">
@@ -196,7 +203,7 @@ export function AthleteProfileView({
                     <Badge variant="emerald" size="sm">
                       {athlete.status.toUpperCase()}
                     </Badge>
-                    <Badge variant={isU20 ? 'yellow' : 'blue'} size="sm">
+                    <Badge variant={badgeVariant} size="sm">
                       {groupMeta.label}
                     </Badge>
                   </div>

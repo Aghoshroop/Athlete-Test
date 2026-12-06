@@ -34,7 +34,7 @@ export function AthleteCard({
   const isMulti = athlete.sportZone === 'multi_sports';
   const resolvedGroup = resolveAthleteCompetitionCategory(athlete);
   const groupMeta = getCompetitionGroupMeta(resolvedGroup);
-  const isU20 = groupMeta.isJuniorU20;
+  const division = groupMeta.division;
 
   const statusVariantMap: Record<string, 'emerald' | 'yellow' | 'red' | 'blue' | 'gray'> = {
     active: 'emerald',
@@ -67,7 +67,15 @@ export function AthleteCard({
             </span>
             <span
               className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                isU20
+                division === 'u16'
+                  ? isBright
+                    ? 'bg-purple-50 text-purple-700 border-purple-200'
+                    : 'bg-purple-950/60 text-purple-300 border-purple-800/80'
+                  : division === 'u18'
+                  ? isBright
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-emerald-950/60 text-emerald-300 border-emerald-800/80'
+                  : division === 'u20'
                   ? isBright
                     ? 'bg-amber-50 text-amber-700 border-amber-200'
                     : 'bg-amber-950/60 text-amber-300 border-amber-800/80'

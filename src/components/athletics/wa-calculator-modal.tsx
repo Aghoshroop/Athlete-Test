@@ -128,7 +128,11 @@ export function WACalculatorModal({ isOpen, onClose }: WACalculatorModalProps) {
                 )}
                 {evalResult.resolvedParameters.worldRecord && (
                   <p>
-                    <span className="text-slate-500">{category.startsWith('junior') ? 'U20 World Record:' : 'World Record:'}</span>{' '}
+                    <span className="text-slate-500">
+                      {COMPETITION_GROUPS_INFO[category].isYouthOrJunior
+                        ? `${COMPETITION_GROUPS_INFO[category].division.toUpperCase()} World Record:`
+                        : 'World Record:'}
+                    </span>{' '}
                     <strong className="text-amber-600">{evalResult.resolvedParameters.worldRecord.mark}</strong> ({evalResult.resolvedParameters.worldRecord.athlete})
                   </p>
                 )}

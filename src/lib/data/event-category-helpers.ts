@@ -1,13 +1,170 @@
-import { CompetitionGroupCategory } from '@/types/athlete';
+import { CompetitionGroupCategory, COMPETITION_GROUPS_INFO } from '@/types/athlete';
 import { AthleticsEventDefinition, EventGenderParameters } from '@/types/athletics';
 
+type SpecOverrideMap = Partial<Record<CompetitionGroupCategory, Partial<EventGenderParameters>>>;
+
+const DIVISION_FALLBACK_SPECS: Record<string, SpecOverrideMap> = {
+  shot_put: {
+    junior_men_u20: {
+      implementWeightKg: 6.0,
+      implementSpec: '6.000 kg (U20 Men), Ø 105-125mm',
+    },
+    youth_boys_u18: {
+      implementWeightKg: 5.0,
+      implementSpec: '5.000 kg (U18 Boys), Ø 100-120mm',
+    },
+    sub_junior_boys_u16: {
+      implementWeightKg: 4.0,
+      implementSpec: '4.000 kg (U16 Boys), Ø 95-110mm',
+    },
+    youth_girls_u18: {
+      implementWeightKg: 3.0,
+      implementSpec: '3.000 kg (U18 Girls), Ø 85-110mm',
+    },
+    sub_junior_girls_u16: {
+      implementWeightKg: 3.0,
+      implementSpec: '3.000 kg (U16 Girls), Ø 85-110mm',
+    },
+  },
+  discus_throw: {
+    junior_men_u20: {
+      implementWeightKg: 1.75,
+      implementSpec: '1.750 kg (U20 Men), Ø 210-212mm',
+    },
+    youth_boys_u18: {
+      implementWeightKg: 1.5,
+      implementSpec: '1.500 kg (U18 Boys), Ø 200-202mm',
+    },
+    sub_junior_boys_u16: {
+      implementWeightKg: 1.25,
+      implementSpec: '1.250 kg (U16 Boys AFI Spec), Ø 190-192mm',
+    },
+    youth_girls_u18: {
+      implementWeightKg: 1.0,
+      implementSpec: '1.000 kg (U18 Girls), Ø 180-182mm',
+    },
+    sub_junior_girls_u16: {
+      implementWeightKg: 1.0,
+      implementSpec: '1.000 kg (U16 Girls), Ø 180-182mm',
+    },
+  },
+  hammer_throw: {
+    junior_men_u20: {
+      implementWeightKg: 6.0,
+      implementSpec: '6.000 kg (U20 Men), wire length 1175-1215mm',
+    },
+    youth_boys_u18: {
+      implementWeightKg: 5.0,
+      implementSpec: '5.000 kg (U18 Boys), wire length 1165-1200mm',
+    },
+    sub_junior_boys_u16: {
+      implementWeightKg: 4.0,
+      implementSpec: '4.000 kg (U16 Boys Dev), wire length 1160-1195mm',
+    },
+    youth_girls_u18: {
+      implementWeightKg: 3.0,
+      implementSpec: '3.000 kg (U18 Girls), wire length 1160-1195mm',
+    },
+    sub_junior_girls_u16: {
+      implementWeightKg: 3.0,
+      implementSpec: '3.000 kg (U16 Girls Dev), wire length 1160-1195mm',
+    },
+  },
+  javelin_throw: {
+    youth_boys_u18: {
+      implementWeightKg: 0.7,
+      implementSpec: '700 grams (U18 Boys), length 2.30-2.40m',
+    },
+    sub_junior_boys_u16: {
+      implementWeightKg: 0.6,
+      implementSpec: '600 grams (U16 Boys), length 2.20-2.30m',
+    },
+    youth_girls_u18: {
+      implementWeightKg: 0.5,
+      implementSpec: '500 grams (U18 Girls), length 2.00-2.10m',
+    },
+    sub_junior_girls_u16: {
+      implementWeightKg: 0.5,
+      implementSpec: '500 grams (U16 Girls), length 2.00-2.10m',
+    },
+  },
+  '110m_hurdles': {
+    junior_men_u20: {
+      hurdleHeightM: 0.991,
+      barrierCount: 10,
+      hurdleSpacing: '13.72m to H1, 9.14m between (0.991 m / U20), 14.02m finish',
+    },
+    youth_boys_u18: {
+      hurdleHeightM: 0.914,
+      barrierCount: 10,
+      hurdleSpacing: '13.72m to H1, 9.14m between (0.914 m / U18 Boys), 14.02m finish',
+    },
+    sub_junior_boys_u16: {
+      hurdleHeightM: 0.838,
+      barrierCount: 10,
+      hurdleSpacing: '100mH / Sprint Hurdles @ 0.838 m (U16 Boys AFI Spec)',
+    },
+  },
+  '100m_hurdles': {
+    youth_girls_u18: {
+      hurdleHeightM: 0.762,
+      barrierCount: 10,
+      hurdleSpacing: '13.00m to H1, 8.50m between (0.762 m / U18 Girls), 10.50m finish',
+    },
+    sub_junior_girls_u16: {
+      hurdleHeightM: 0.762,
+      barrierCount: 8,
+      hurdleSpacing: 'Contested as 80m Hurdles in U16 Girls (8 barriers @ 0.762 m, 8.00m between)',
+    },
+  },
+  '400m_hurdles': {
+    youth_boys_u18: {
+      hurdleHeightM: 0.838,
+      barrierCount: 10,
+      hurdleSpacing: '45.00m to H1, 35.00m between (0.838 m / U18 Boys), 40.00m finish',
+    },
+    youth_girls_u18: {
+      hurdleHeightM: 0.762,
+      barrierCount: 10,
+      hurdleSpacing: '45.00m to H1, 35.00m between (0.762 m / U18 Girls), 40.00m finish',
+    },
+    sub_junior_boys_u16: {
+      hurdleHeightM: 0.762,
+      barrierCount: 10,
+      hurdleSpacing: 'Long hurdles / 300mH-400mH U16 Boys @ 0.762 m',
+    },
+    sub_junior_girls_u16: {
+      hurdleHeightM: 0.762,
+      barrierCount: 10,
+      hurdleSpacing: 'Long hurdles / 300mH-400mH U16 Girls @ 0.762 m',
+    },
+  },
+  decathlon: {
+    youth_boys_u18: {
+      implementWeightKg: 5.0,
+      hurdleHeightM: 0.914,
+    },
+    sub_junior_boys_u16: {
+      implementWeightKg: 4.0,
+      hurdleHeightM: 0.838,
+    },
+  },
+  heptathlon: {
+    youth_girls_u18: {
+      implementWeightKg: 3.0,
+      hurdleHeightM: 0.762,
+    },
+    sub_junior_girls_u16: {
+      implementWeightKg: 3.0,
+      hurdleHeightM: 0.762,
+    },
+  },
+};
+
 /**
- * Resolves exact technical parameters (implement weights, hurdle heights, records, standards)
- * for any of the 4 competition group categories:
- * - 'senior_men'
- * - 'senior_women'
- * - 'junior_men_u20'
- * - 'junior_women_u20'
+ * Resolves technical parameters (implement weights, hurdle heights, records, standards)
+ * for all 8 competition categories:
+ * Senior Men/Women (20+), Junior U20 (<20), Youth U18 (<18), and Sub-Junior U16 (<16).
  */
 export function resolveEventCategoryParameters(
   evt: AthleticsEventDefinition,
@@ -16,55 +173,24 @@ export function resolveEventCategoryParameters(
   const gp = evt.genderParameters;
   if (!gp) return undefined;
 
-  if (category === 'junior_men_u20' && gp.junior_men_u20) {
-    return gp.junior_men_u20;
-  }
-  if (category === 'junior_women_u20' && gp.junior_women_u20) {
-    return gp.junior_women_u20;
-  }
+  const explicit = gp[category as keyof typeof gp];
+  if (explicit) return explicit;
 
-  const base =
-    category === 'junior_women_u20' || category === 'senior_women' ? gp.female : gp.male;
+  const meta = COMPETITION_GROUPS_INFO[category] ?? COMPETITION_GROUPS_INFO.senior_men;
+  const base = meta.sex === 'female' ? gp.female : gp.male;
   if (!base) return undefined;
 
-  if (category === 'senior_men' || category === 'senior_women') {
+  if (meta.division === 'senior') {
     return base;
   }
 
-  // Fallback U20 parameter derivation for events without an explicit override
   const code = evt.code.toLowerCase();
-  const isU20Men = category === 'junior_men_u20';
-
-  if (isU20Men) {
-    if (code === 'shot_put') {
-      return {
-        ...base,
-        implementWeightKg: 6.0,
-        implementSpec: '6.000 kg (U20 Men Junior Spec), Ø 105-125mm',
-      };
-    }
-    if (code === 'discus_throw') {
-      return {
-        ...base,
-        implementWeightKg: 1.75,
-        implementSpec: '1.750 kg (U20 Men Junior Spec), Ø 210-212mm',
-      };
-    }
-    if (code === 'hammer_throw') {
-      return {
-        ...base,
-        implementWeightKg: 6.0,
-        implementSpec: '6.000 kg (U20 Men Junior Spec), wire length 1175-1215mm',
-      };
-    }
-    if (code === '110m_hurdles') {
-      return {
-        ...base,
-        hurdleHeightM: 0.991,
-        barrierCount: 10,
-        hurdleSpacing: '13.72m to H1, 9.14m between (10 barriers @ 0.991m / 39")',
-      };
-    }
+  const fallbackOverride = DIVISION_FALLBACK_SPECS[code]?.[category];
+  if (fallbackOverride) {
+    return {
+      ...base,
+      ...fallbackOverride,
+    };
   }
 
   return base;
@@ -72,13 +198,13 @@ export function resolveEventCategoryParameters(
 
 /**
  * Checks whether an athletics discipline is exclusive to female or male cohorts
- * (e.g., 100mH / Heptathlon for Women & U20 Women; 110mH / Decathlon for Men & U20 Men).
+ * across Senior, U20, U18, and U16 divisions.
  */
 export function filterEventForCategory(
   evt: { id: string; code: string; name: string },
   category: CompetitionGroupCategory
 ): boolean {
-  const isFemale = category === 'senior_women' || category === 'junior_women_u20';
+  const isFemale = COMPETITION_GROUPS_INFO[category]?.sex === 'female';
   const nameLower = evt.name.toLowerCase();
   const isFemaleExclusive =
     evt.id === 'evt-100mh' ||
