@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   isSystemAdminEmail,
+  isValidCoachGmail,
   normalizeEmail,
 } from '@/lib/admin/admin-config';
 import {
@@ -25,9 +26,9 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const email = searchParams.get('email');
 
-    if (!email || !email.includes('@')) {
+    if (!isValidCoachGmail(email)) {
       return NextResponse.json(
-        { success: false, message: 'Valid email address is required.' },
+        { success: false, message: 'A valid @gmail.com address is required.' },
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
@@ -96,9 +97,9 @@ export async function POST(req: NextRequest) {
       lastActiveZone?: CloudBackupPayload['lastActiveZone'];
     };
 
-    if (!email || !email.includes('@')) {
+    if (!isValidCoachGmail(email)) {
       return NextResponse.json(
-        { success: false, message: 'Valid email address is required.' },
+        { success: false, message: 'A valid @gmail.com address is required.' },
         { status: 400 }
       );
     }

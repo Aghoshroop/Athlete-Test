@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { db } from '@/lib/storage/local-storage-db';
+import { isValidCoachGmail } from '@/lib/admin/admin-config';
 import { CloudBackupPayload } from '@/types/cloud-backup';
 import {
   Cloud,
@@ -35,7 +36,10 @@ function CloudSyncModalContent({
   onDataRestored,
   currentEmail,
 }: CloudSyncModalProps) {
-  const [email, setEmail] = useState<string>(() => currentEmail || db.getCoachEmail() || '');
+  const [email, setEmail] = useState<string>(() => {
+    const candidate = (currentEmail || db.getCoachEmail() || '').trim();
+    return isValidCoachGmail(candidate) ? candidate : '';
+  });
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [isRestoring, setIsRestoring] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(() => db.getLastCloudSyncTime());
@@ -70,10 +74,10 @@ function CloudSyncModalContent({
 
   // Handle Backup to Cloud
   const handleBackupNow = async () => {
-    if (!email || !email.includes('@')) {
+    if (!isValidCoachGmail(email)) {
       setStatusMessage({
         type: 'error',
-        text: 'Please enter a valid Gmail address to link your backup.',
+        text: 'A valid @gmail.com address is required to link your backup.',
       });
       return;
     }
@@ -111,10 +115,10 @@ function CloudSyncModalContent({
 
   // Handle Restore from Cloud
   const handleRestoreNow = async () => {
-    if (!email || !email.includes('@')) {
+    if (!isValidCoachGmail(email)) {
       setStatusMessage({
         type: 'error',
-        text: 'Please enter a valid Gmail address to search for backups.',
+        text: 'A valid @gmail.com address is required to search for backups.',
       });
       return;
     }
@@ -294,7 +298,7 @@ function CloudSyncModalContent({
           {/* Connected Gmail Box */}
           <div className="space-y-2 bg-slate-950 p-4 rounded-xl border border-slate-800">
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center justify-between">
-              <span>Your Gmail Address</span>
+              <span>Your Gmail Address *</span>
               {lastSyncTime && (
                 <span className="text-[10px] text-slate-400 font-normal normal-case">
                   Last Synced: {new Date(lastSyncTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

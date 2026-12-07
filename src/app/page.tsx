@@ -41,7 +41,7 @@ import { CinematicSplashModal } from '@/components/splash/cinematic-splash-modal
 import { CloudSyncModal } from '@/components/system/cloud-sync-modal';
 import { ZoneSelectorPage } from '@/components/zones/zone-selector-page';
 import { AdminCommandCenter } from '@/components/admin/admin-command-center';
-import { isSystemAdminEmail, resolveUserRoleForEmail } from '@/lib/admin/admin-config';
+import { isSystemAdminEmail, isValidCoachGmail, resolveUserRoleForEmail } from '@/lib/admin/admin-config';
 
 import {
   Users,
@@ -172,7 +172,7 @@ export default function Home() {
     const savedZone = localStorage.getItem('wellperform_active_zone');
     const savedAdminOpen = localStorage.getItem('wellperform_admin_panel') === 'true';
 
-    if (!hasSeenSplash || !savedCoach || !savedCoach.trim() || isOldHardcoded) {
+    if (!hasSeenSplash || !savedCoach || !savedCoach.trim() || isOldHardcoded || !isValidCoachGmail(effectiveEmail)) {
       setIsSplashOpen(true);
     } else {
       if (savedAdminOpen && isSystemAdminEmail(effectiveEmail)) {
@@ -339,10 +339,12 @@ export default function Home() {
     }
     db.clearAdminSession().catch(() => { });
     db.clearWorkingWorkspace();
+    db.clearCoachSession();
     localStorage.removeItem('athletics_active_coach');
     localStorage.removeItem('athletics_has_seen_splash');
     localStorage.removeItem('wellperform_active_zone');
     localStorage.removeItem('wellperform_admin_panel');
+    setCurrentUser({ ...DEFAULT_CURRENT_USER });
     setAthletes([]);
     setAssessments([]);
     setCompetitions([]);

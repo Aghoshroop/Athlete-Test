@@ -19,7 +19,7 @@ import { createDefaultAssessmentForAthlete } from '../data/generate-athlete-asse
 import { ReportDesignConfig, DEFAULT_REPORT_DESIGN } from '@/types/report-design';
 import { AiTrainingPlan } from '@/types/ai-training-plan';
 import { CloudBackupPayload, CloudSyncResponse } from '@/types/cloud-backup';
-import { isSystemAdminEmail, resolveUserRoleForEmail } from '@/lib/admin/admin-config';
+import { isSystemAdminEmail, isValidCoachGmail, resolveUserRoleForEmail } from '@/lib/admin/admin-config';
 
 const STORAGE_KEYS = {
   ATHLETES: 'athletics_intel_athletes_v1',
@@ -43,7 +43,7 @@ const STORAGE_KEYS = {
 
 export const DEFAULT_CURRENT_USER: UserProfile = {
   id: 'coach-lead',
-  email: 'coach@athletics.org',
+  email: '',
   fullName: '',
   role: 'COACH',
   organizationId: 'org-nahpc',
@@ -96,7 +96,7 @@ class LocalStorageDB {
     if (!this.isBrowser()) return;
     const activeCoach = localStorage.getItem('athletics_active_coach')?.trim();
     const email = this.getCoachEmail().toLowerCase().trim();
-    if (!activeCoach || !email || !email.includes('@') || email === DEFAULT_CURRENT_USER.email) {
+    if (!activeCoach || !isValidCoachGmail(email)) {
       return;
     }
 
@@ -126,7 +126,7 @@ class LocalStorageDB {
 
     const activeCoach = localStorage.getItem('athletics_active_coach')?.trim();
     const email = this.getCoachEmail().toLowerCase().trim();
-    if (!activeCoach || !email || !email.includes('@') || email === DEFAULT_CURRENT_USER.email) {
+    if (!activeCoach || !isValidCoachGmail(email)) {
       return;
     }
     this.syncToCloud(email, activeCoach, { keepalive: useKeepalive }).catch(() => { });
@@ -162,15 +162,19 @@ class LocalStorageDB {
     const user: UserProfile = {
       ...this.getItem(STORAGE_KEYS.CURRENT_USER, DEFAULT_CURRENT_USER),
     };
-    const storedCoachEmail = this.isBrowser()
+    if (user.email === 'coach@athletics.org') {
+      user.email = '';
+    }
+    const rawStoredEmail = this.isBrowser()
       ? (localStorage.getItem(STORAGE_KEYS.COACH_EMAIL) || '').trim()
       : '';
+    const storedCoachEmail = rawStoredEmail === 'coach@athletics.org' ? '' : rawStoredEmail;
     if (this.isBrowser()) {
       const activeCoach = localStorage.getItem('athletics_active_coach');
       if (activeCoach && activeCoach.trim() && activeCoach !== 'Coach Rudra Roy' && activeCoach !== 'Coach David Miller') {
         user.fullName = activeCoach.trim();
       }
-      if (storedCoachEmail && (!user.email || user.email === DEFAULT_CURRENT_USER.email)) {
+      if (storedCoachEmail && !user.email) {
         user.email = storedCoachEmail;
       }
     }
@@ -182,7 +186,7 @@ class LocalStorageDB {
       const cleanCoach = activeCoach && activeCoach !== 'Coach Rudra Roy' && activeCoach !== 'Coach David Miller' ? activeCoach : '';
       const migratedUser: UserProfile = {
         ...DEFAULT_CURRENT_USER,
-        email: effectiveEmail || DEFAULT_CURRENT_USER.email,
+        email: effectiveEmail || '',
         fullName: cleanCoach,
         role: resolveUserRoleForEmail(effectiveEmail, user.role),
       };
@@ -669,10 +673,18 @@ class LocalStorageDB {
   // --- Cloud Backup & Gmail Sync Engine ---
   getCoachEmail(): string {
     if (!this.isBrowser()) return '';
-    const direct = localStorage.getItem(STORAGE_KEYS.COACH_EMAIL);
-    if (direct && direct.trim()) return direct.trim();
+    const direct = (localStorage.getItem(STORAGE_KEYS.COACH_EMAIL) || '').trim();
+    if (direct && direct !== 'coach@athletics.org') return direct;
     const rawUser = this.getItem<UserProfile>(STORAGE_KEYS.CURRENT_USER, DEFAULT_CURRENT_USER);
-    return rawUser?.email || '';
+    const userEmail = (rawUser?.email || '').trim();
+    return userEmail && userEmail !== 'coach@athletics.org' ? userEmail : '';
+  }
+
+  clearCoachSession(): void {
+    if (!this.isBrowser()) return;
+    localStorage.removeItem(STORAGE_KEYS.COACH_EMAIL);
+    localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+    localStorage.removeItem(STORAGE_KEYS.LAST_SYNC);
   }
 
   setCoachEmail(email: string): void {
@@ -694,7 +706,7 @@ class LocalStorageDB {
   }
 
   getBackupPayload(customEmail?: string, customCoachName?: string): CloudBackupPayload {
-    const email = customEmail || this.getCoachEmail() || 'coach@athletics.org';
+    const email = customEmail || this.getCoachEmail() || '';
     const athletes = this.getAthletes();
     const assessments = this.getAssessments();
     const competitions = this.getCompetitions();
@@ -758,7 +770,7 @@ class LocalStorageDB {
   saveWorkspaceToVault(customEmail?: string, customCoachName?: string): void {
     if (!this.isBrowser()) return;
     const rawEmail = (customEmail || this.getCoachEmail() || '').toLowerCase().trim();
-    if (!rawEmail || !rawEmail.includes('@') || rawEmail === DEFAULT_CURRENT_USER.email) return;
+    if (!isValidCoachGmail(rawEmail)) return;
     const payload = this.getBackupPayload(rawEmail, customCoachName);
     try {
       localStorage.setItem(this.getVaultKey(rawEmail), JSON.stringify(payload));
@@ -936,8 +948,8 @@ class LocalStorageDB {
     options?: { keepalive?: boolean }
   ): Promise<{ success: boolean; suspended?: boolean; message: string; provider?: string; persistent?: boolean }> {
     const email = customEmail || this.getCoachEmail();
-    if (!email || !email.includes('@')) {
-      return { success: false, message: 'Valid Gmail address is required to sync to cloud.' };
+    if (!isValidCoachGmail(email)) {
+      return { success: false, message: 'Valid @gmail.com address is required to sync to cloud.' };
     }
 
     this.emitSyncStatus('syncing', { email: email.toLowerCase().trim() });

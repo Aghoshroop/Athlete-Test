@@ -20,7 +20,7 @@ import {
 import { db } from '@/lib/storage/local-storage-db';
 import { CloudBackupPayload } from '@/types/cloud-backup';
 import { LegalDocumentsModal, LegalDocTab } from '@/components/legal/legal-documents-modal';
-import { isSystemAdminEmail } from '@/lib/admin/admin-config';
+import { isSystemAdminEmail, isValidCoachGmail } from '@/lib/admin/admin-config';
 
 interface CinematicSplashModalProps {
   isOpen: boolean;
@@ -56,9 +56,9 @@ function CinematicSplashContent({
   const [phase, setPhase] = useState<'typewriter' | 'prompt_coach' | 'welcome'>(initialPhase);
   const [isDissolving, setIsDissolving] = useState(false);
 
-  // User input states
+  // User input states (always blank at first so every user enters their mandatory Gmail)
   const [coachName, setCoachName] = useState('');
-  const [coachEmail, setCoachEmail] = useState(() => db.getCoachEmail() || '');
+  const [coachEmail, setCoachEmail] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
 
   // Cloud detection state
@@ -78,6 +78,7 @@ function CinematicSplashContent({
   const [isHeadlineDone, setIsHeadlineDone] = useState(false);
   const [isSubtitleDone, setIsSubtitleDone] = useState(false);
 
+  const emailInputRef = useRef<HTMLInputElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const coachNameRef = useRef(coachName);
 
@@ -92,7 +93,7 @@ function CinematicSplashContent({
     setCoachEmail(val);
     if (errorMessage) setErrorMessage('');
     const clean = val.trim().toLowerCase();
-    if (!clean || !clean.includes('@') || !clean.includes('.')) {
+    if (!isValidCoachGmail(clean)) {
       setFoundCloudBackup(null);
       setCloudMessage(null);
       setVerifiedCloudName(null);
@@ -151,20 +152,20 @@ function CinematicSplashContent({
     };
   }, [initialPhase]);
 
-  // Focus input when entering Scene 2
+  // Focus mandatory Gmail input when entering Scene 2
   useEffect(() => {
     if (phase === 'prompt_coach' && !isDissolving) {
       const t = setTimeout(() => {
-        nameInputRef.current?.focus();
+        emailInputRef.current?.focus();
       }, 100);
       return () => clearTimeout(t);
     }
   }, [phase, isDissolving]);
 
-  // Cloud backup detector: Debounced lookup when email changes (auto-fetches & auto-corrects Coach Name)
+  // Cloud backup detector: Debounced lookup when valid Gmail is entered (auto-fetches & auto-corrects Coach Name)
   useEffect(() => {
     const clean = coachEmail.trim().toLowerCase();
-    if (!clean || !clean.includes('@') || !clean.includes('.')) {
+    if (!isValidCoachGmail(clean)) {
       return;
     }
 
@@ -261,8 +262,9 @@ function CinematicSplashContent({
     const trimmedName = coachName.trim();
     const trimmedEmail = coachEmail.trim().toLowerCase();
 
-    if (!trimmedEmail || !trimmedEmail.includes('@') || !trimmedEmail.includes('.')) {
-      setErrorMessage('Please enter a valid Gmail address to verify your coach profile.');
+    if (!isValidCoachGmail(trimmedEmail)) {
+      setErrorMessage('A valid @gmail.com address is mandatory for every coach and admin account.');
+      emailInputRef.current?.focus();
       return;
     }
 
@@ -476,15 +478,55 @@ function CinematicSplashContent({
                 Authorize Coach Identity &amp; Cloud Sync
               </h2>
               <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-                Sign in with your coach name and Gmail to calibrate squad analytics and sync records securely across mobile, tablet, and desktop.
+                Your <span className="text-rose-400 font-semibold">@gmail.com</span> address is mandatory for every account to sync squads securely across mobile, tablet, and desktop.
               </p>
             </div>
 
-            {/* Inputs: Coach Name & Gmail */}
+            {/* Inputs: Mandatory Gmail first, then Coach Full Name */}
             <div className="space-y-4 max-w-md mx-auto text-left">
               <div>
+                <label className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-300 mb-1 ml-1">
+                  <span>
+                    Coach Gmail <span className="text-rose-500">* Required</span>
+                  </span>
+                  {isCheckingCloud && (
+                    <span className="text-[10px] text-rose-400 flex items-center gap-1 font-mono normal-case">
+                      <RefreshCw className="w-3 h-3 animate-spin" /> Checking cloud...
+                    </span>
+                  )}
+                </label>
+                <input
+                  ref={emailInputRef}
+                  type="email"
+                  name="coach-gmail-login"
+                  required
+                  autoComplete="off"
+                  value={coachEmail}
+                  onChange={(e) => handleEmailChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleCoachSubmit();
+                  }}
+                  placeholder="Enter your @gmail.com address..."
+                  className={`w-full bg-slate-950/90 border-b-2 rounded-t-xl px-4 py-3 text-sm sm:text-base font-semibold text-white placeholder:text-slate-600 focus:outline-hidden transition shadow-inner ${
+                    coachEmail.trim() && !isValidCoachGmail(coachEmail)
+                      ? 'border-amber-500 focus:border-rose-500'
+                      : isValidCoachGmail(coachEmail)
+                      ? 'border-emerald-500 focus:border-emerald-400'
+                      : 'border-slate-700 focus:border-rose-500'
+                  }`}
+                />
+                {coachEmail.trim() && !isValidCoachGmail(coachEmail) && (
+                  <p className="mt-1 ml-1 text-[11px] text-amber-400 font-medium">
+                    Gmail is mandatory — please enter a valid <span className="font-mono">@gmail.com</span> address.
+                  </p>
+                )}
+              </div>
+
+              <div>
                 <label className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 ml-1">
-                  <span>Coach Full Name</span>
+                  <span>
+                    Coach Full Name <span className="text-rose-500">*</span>
+                  </span>
                   {verifiedCloudName && (
                     <span className="text-[10px] text-emerald-400 font-semibold normal-case tracking-normal flex items-center gap-1">
                       <CheckCircle2 className="w-3 h-3" /> Synced from Gmail
@@ -494,12 +536,14 @@ function CinematicSplashContent({
                 <input
                   ref={nameInputRef}
                   type="text"
+                  name="coach-full-name"
+                  autoComplete="off"
                   value={coachName}
                   onChange={(e) => handleNameChange(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleCoachSubmit();
                   }}
-                  placeholder="Type your name (or enter Gmail below to auto-fetch)..."
+                  placeholder="Type your name (auto-fetches if Gmail already exists)..."
                   className={`w-full bg-slate-950/90 border-b-2 rounded-t-xl px-4 py-3 text-base sm:text-lg font-bold text-white placeholder:text-slate-600 focus:outline-hidden transition shadow-inner ${
                     verifiedCloudName && coachName.trim() === verifiedCloudName
                       ? 'border-emerald-500 focus:border-emerald-400'
@@ -512,27 +556,6 @@ function CinematicSplashContent({
                     <span>{correctedNotice}</span>
                   </p>
                 )}
-              </div>
-
-              <div>
-                <label className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 ml-1">
-                  <span>Coach Gmail (Cross-Device Cloud Sync)</span>
-                  {isCheckingCloud && (
-                    <span className="text-[10px] text-rose-400 flex items-center gap-1 font-mono">
-                      <RefreshCw className="w-3 h-3 animate-spin" /> Checking cloud...
-                    </span>
-                  )}
-                </label>
-                <input
-                  type="email"
-                  value={coachEmail}
-                  onChange={(e) => handleEmailChange(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleCoachSubmit();
-                  }}
-                  placeholder="e.g. coach.name@gmail.com"
-                  className="w-full bg-slate-950/90 border-b-2 border-slate-700 focus:border-rose-500 rounded-t-xl px-4 py-3 text-sm sm:text-base font-semibold text-white placeholder:text-slate-600 focus:outline-hidden transition shadow-inner"
-                />
               </div>
 
               {cloudMessage && (
@@ -578,9 +601,8 @@ function CinematicSplashContent({
               )}
 
               {(() => {
-                const emailReady =
-                  coachEmail.trim().includes('@') && coachEmail.trim().includes('.');
-                const canSubmit = emailReady && !isCheckingCloud && (Boolean(coachName.trim()) || emailReady);
+                const emailReady = isValidCoachGmail(coachEmail);
+                const canSubmit = emailReady && !isCheckingCloud && (Boolean(coachName.trim()) || Boolean(verifiedCloudName) || emailReady);
                 return (
                   <button
                     type="button"
