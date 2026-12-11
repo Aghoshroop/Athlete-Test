@@ -581,7 +581,7 @@ export function CoachTestingEntry({
                 Active: {activeGroupMeta.label} {categoryOverride ? '• Manual Override' : '• Athlete Profile'}
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
               {ALL_COMPETITION_GROUPS.map((grp) => {
                 const info = COMPETITION_GROUPS_INFO[grp];
                 const isActive = activeCompetitionCategory === grp;

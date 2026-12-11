@@ -61,7 +61,7 @@ export function WACalculatorModal({ isOpen, onClose }: WACalculatorModalProps) {
             </div>
             <div>
               <h3 className="font-bold text-sm text-white">World Athletics Category Calculator</h3>
-              <p className="text-[11px] sm:text-xs text-slate-400">Senior &amp; Junior U20 WA Points + Category Grading</p>
+              <p className="text-[11px] sm:text-xs text-slate-400">Senior, U20, U18, U16 &amp; U14 WA Points + Category Grading</p>
             </div>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-white transition p-1">
@@ -71,8 +71,8 @@ export function WACalculatorModal({ isOpen, onClose }: WACalculatorModalProps) {
 
         {/* Form Body */}
         <div className="p-4 sm:p-6 space-y-4 max-h-[82vh] overflow-y-auto">
-          {/* 4-Group Competition Category Selection */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-slate-100 rounded-xl">
+          {/* 10-Group Competition Category Selection */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1 bg-slate-100 rounded-xl">
             {ALL_COMPETITION_GROUPS.map((grp) => {
               const meta = COMPETITION_GROUPS_INFO[grp];
               const active = category === grp;

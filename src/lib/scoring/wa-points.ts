@@ -219,6 +219,26 @@ const CATEGORY_POINT_ANCHORS: Record<CompetitionGroupCategory, Array<[number, nu
     [790, 95],
     [950, 99.5],
   ],
+  sub_junior_boys_u14: [
+    [0, 0.5],
+    [70, 5],
+    [180, 20],
+    [300, 40],
+    [425, 60],
+    [550, 80],
+    [680, 95],
+    [840, 99.5],
+  ],
+  sub_junior_girls_u14: [
+    [0, 0.5],
+    [65, 5],
+    [170, 20],
+    [290, 40],
+    [415, 60],
+    [540, 80],
+    [670, 95],
+    [830, 99.5],
+  ],
 };
 
 function interpolateCategoryPercentile(

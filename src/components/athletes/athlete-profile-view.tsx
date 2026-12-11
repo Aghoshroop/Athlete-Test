@@ -183,7 +183,7 @@ export function AthleteProfileView({
               const resolvedGroup = resolveAthleteCompetitionCategory(athlete);
               const groupMeta = getCompetitionGroupMeta(resolvedGroup);
               const badgeVariant =
-                groupMeta.division === 'u16'
+                groupMeta.division === 'u14' || groupMeta.division === 'u16'
                   ? 'red'
                   : groupMeta.division === 'u18'
                   ? 'emerald'

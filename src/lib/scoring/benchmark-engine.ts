@@ -79,6 +79,8 @@ const CATEGORY_CALIBRATION_FACTORS: Record<
   youth_girls_u18: { lower: 1.062, higher: 0.905, mobilityLower: 1.015, mobilityHigher: 0.99 },
   sub_junior_boys_u16: { lower: 1.135, higher: 0.82, mobilityLower: 1.025, mobilityHigher: 0.98 },
   sub_junior_girls_u16: { lower: 1.108, higher: 0.85, mobilityLower: 1.02, mobilityHigher: 0.985 },
+  sub_junior_boys_u14: { lower: 1.21, higher: 0.755, mobilityLower: 1.03, mobilityHigher: 0.975 },
+  sub_junior_girls_u14: { lower: 1.175, higher: 0.785, mobilityLower: 1.025, mobilityHigher: 0.98 },
 };
 
 function calibratePointsForCategory(
@@ -137,7 +139,9 @@ export function evaluateTestBenchmark(
 
   const resolvedCategory: CompetitionGroupCategory =
     competitionCategory ||
-    (athleteAge > 0 && athleteAge < 16
+    (athleteAge > 0 && athleteAge < 14
+      ? getCategoryForDivisionAndSex('u14', athleteSex)
+      : athleteAge >= 14 && athleteAge < 16
       ? getCategoryForDivisionAndSex('u16', athleteSex)
       : athleteAge >= 16 && athleteAge < 18
       ? getCategoryForDivisionAndSex('u18', athleteSex)
@@ -229,6 +233,7 @@ export function evaluateTestBenchmark(
       basePercentile = Math.round(normalCdf(zScore) * 1000) / 10;
     } else if (matchingBracket.percentiles && matchingBracket.percentiles.length > 0) {
       const shouldCalibrateBracket =
+        categoryMeta.division === 'u14' ||
         categoryMeta.division === 'u16' ||
         categoryMeta.division === 'u18' ||
         (categoryMeta.division === 'u20' && matchingBracket.minAge >= 18);

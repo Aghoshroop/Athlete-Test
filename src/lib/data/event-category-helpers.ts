@@ -17,6 +17,10 @@ const DIVISION_FALLBACK_SPECS: Record<string, SpecOverrideMap> = {
       implementWeightKg: 4.0,
       implementSpec: '4.000 kg (U16 Boys), Ø 95-110mm',
     },
+    sub_junior_boys_u14: {
+      implementWeightKg: 1.0,
+      implementSpec: '1.000 kg Medicine/Shot Back Throw (AFI NIDJAM U14 Triathlon B Spec)',
+    },
     youth_girls_u18: {
       implementWeightKg: 3.0,
       implementSpec: '3.000 kg (U18 Girls), Ø 85-110mm',
@@ -24,6 +28,10 @@ const DIVISION_FALLBACK_SPECS: Record<string, SpecOverrideMap> = {
     sub_junior_girls_u16: {
       implementWeightKg: 3.0,
       implementSpec: '3.000 kg (U16 Girls), Ø 85-110mm',
+    },
+    sub_junior_girls_u14: {
+      implementWeightKg: 1.0,
+      implementSpec: '1.000 kg Medicine/Shot Back Throw (AFI NIDJAM U14 Triathlon B Spec)',
     },
   },
   discus_throw: {
@@ -39,6 +47,10 @@ const DIVISION_FALLBACK_SPECS: Record<string, SpecOverrideMap> = {
       implementWeightKg: 1.25,
       implementSpec: '1.250 kg (U16 Boys AFI Spec), Ø 190-192mm',
     },
+    sub_junior_boys_u14: {
+      implementWeightKg: 1.0,
+      implementSpec: '1.000 kg (U14 Boys Grassroots Developmental Spec — U14 NIDJAM uses Kids Javelin/Back Throw)',
+    },
     youth_girls_u18: {
       implementWeightKg: 1.0,
       implementSpec: '1.000 kg (U18 Girls), Ø 180-182mm',
@@ -46,6 +58,10 @@ const DIVISION_FALLBACK_SPECS: Record<string, SpecOverrideMap> = {
     sub_junior_girls_u16: {
       implementWeightKg: 1.0,
       implementSpec: '1.000 kg (U16 Girls), Ø 180-182mm',
+    },
+    sub_junior_girls_u14: {
+      implementWeightKg: 0.75,
+      implementSpec: '0.750 kg (U14 Girls Grassroots Developmental Spec — U14 NIDJAM uses Kids Javelin/Back Throw)',
     },
   },
   hammer_throw: {
@@ -61,6 +77,10 @@ const DIVISION_FALLBACK_SPECS: Record<string, SpecOverrideMap> = {
       implementWeightKg: 4.0,
       implementSpec: '4.000 kg (U16 Boys Dev), wire length 1160-1195mm',
     },
+    sub_junior_boys_u14: {
+      implementWeightKg: 3.0,
+      implementSpec: '3.000 kg (U14 Boys Developmental)',
+    },
     youth_girls_u18: {
       implementWeightKg: 3.0,
       implementSpec: '3.000 kg (U18 Girls), wire length 1160-1195mm',
@@ -68,6 +88,10 @@ const DIVISION_FALLBACK_SPECS: Record<string, SpecOverrideMap> = {
     sub_junior_girls_u16: {
       implementWeightKg: 3.0,
       implementSpec: '3.000 kg (U16 Girls Dev), wire length 1160-1195mm',
+    },
+    sub_junior_girls_u14: {
+      implementWeightKg: 2.0,
+      implementSpec: '2.000 kg (U14 Girls Developmental)',
     },
   },
   javelin_throw: {
@@ -79,6 +103,10 @@ const DIVISION_FALLBACK_SPECS: Record<string, SpecOverrideMap> = {
       implementWeightKg: 0.6,
       implementSpec: '600 grams (U16 Boys), length 2.20-2.30m',
     },
+    sub_junior_boys_u14: {
+      implementWeightKg: 0.3,
+      implementSpec: 'Kids Javelin (~300g) with 5m shortened approach (AFI NIDJAM U14 compulsory)',
+    },
     youth_girls_u18: {
       implementWeightKg: 0.5,
       implementSpec: '500 grams (U18 Girls), length 2.00-2.10m',
@@ -86,6 +114,10 @@ const DIVISION_FALLBACK_SPECS: Record<string, SpecOverrideMap> = {
     sub_junior_girls_u16: {
       implementWeightKg: 0.5,
       implementSpec: '500 grams (U16 Girls), length 2.00-2.10m',
+    },
+    sub_junior_girls_u14: {
+      implementWeightKg: 0.3,
+      implementSpec: 'Kids Javelin (~300g) with 5m shortened approach (AFI NIDJAM U14 compulsory)',
     },
   },
   '110m_hurdles': {
@@ -104,6 +136,11 @@ const DIVISION_FALLBACK_SPECS: Record<string, SpecOverrideMap> = {
       barrierCount: 10,
       hurdleSpacing: '100mH / Sprint Hurdles @ 0.838 m (U16 Boys AFI Spec)',
     },
+    sub_junior_boys_u14: {
+      hurdleHeightM: 0.762,
+      barrierCount: 8,
+      hurdleSpacing: 'Developmental 80m Hurdles @ 0.762 m (NIDJAM U14 focuses on 60m / Triathlons)',
+    },
   },
   '100m_hurdles': {
     youth_girls_u18: {
@@ -115,6 +152,11 @@ const DIVISION_FALLBACK_SPECS: Record<string, SpecOverrideMap> = {
       hurdleHeightM: 0.762,
       barrierCount: 8,
       hurdleSpacing: 'Contested as 80m Hurdles in U16 Girls (8 barriers @ 0.762 m, 8.00m between)',
+    },
+    sub_junior_girls_u14: {
+      hurdleHeightM: 0.686,
+      barrierCount: 8,
+      hurdleSpacing: 'Developmental 60m/80m Low Hurdles @ 0.686 m (NIDJAM U14 focuses on Triathlons)',
     },
   },
   '400m_hurdles': {
@@ -138,6 +180,16 @@ const DIVISION_FALLBACK_SPECS: Record<string, SpecOverrideMap> = {
       barrierCount: 10,
       hurdleSpacing: 'Long hurdles / 300mH-400mH U16 Girls @ 0.762 m',
     },
+    sub_junior_boys_u14: {
+      hurdleHeightM: 0.686,
+      barrierCount: 7,
+      hurdleSpacing: '200m/300m Low Hurdles Developmental U14 Boys @ 0.686 m',
+    },
+    sub_junior_girls_u14: {
+      hurdleHeightM: 0.686,
+      barrierCount: 7,
+      hurdleSpacing: '200m/300m Low Hurdles Developmental U14 Girls @ 0.686 m',
+    },
   },
   decathlon: {
     youth_boys_u18: {
@@ -147,6 +199,10 @@ const DIVISION_FALLBACK_SPECS: Record<string, SpecOverrideMap> = {
     sub_junior_boys_u16: {
       implementWeightKg: 4.0,
       hurdleHeightM: 0.838,
+    },
+    sub_junior_boys_u14: {
+      implementWeightKg: 1.0,
+      hurdleHeightM: 0.762,
     },
   },
   heptathlon: {
@@ -158,13 +214,17 @@ const DIVISION_FALLBACK_SPECS: Record<string, SpecOverrideMap> = {
       implementWeightKg: 3.0,
       hurdleHeightM: 0.762,
     },
+    sub_junior_girls_u14: {
+      implementWeightKg: 1.0,
+      hurdleHeightM: 0.686,
+    },
   },
 };
 
 /**
  * Resolves technical parameters (implement weights, hurdle heights, records, standards)
- * for all 8 competition categories:
- * Senior Men/Women (20+), Junior U20 (<20), Youth U18 (<18), and Sub-Junior U16 (<16).
+ * for all 10 competition categories:
+ * Senior Men/Women (20+), Junior U20 (18-19y), Youth U18 (16-17y), Sub-Junior U16 (14-15y), and U14 (<14y).
  */
 export function resolveEventCategoryParameters(
   evt: AthleticsEventDefinition,
@@ -198,7 +258,7 @@ export function resolveEventCategoryParameters(
 
 /**
  * Checks whether an athletics discipline is exclusive to female or male cohorts
- * across Senior, U20, U18, and U16 divisions.
+ * across Senior, U20, U18, U16, and U14 divisions.
  */
 export function filterEventForCategory(
   evt: { id: string; code: string; name: string },

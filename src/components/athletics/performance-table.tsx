@@ -55,7 +55,9 @@ export function PerformanceTable({ performances }: PerformanceTableProps) {
                     {perf.competitionCategory && (
                       <span
                         className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
-                          COMPETITION_GROUPS_INFO[perf.competitionCategory].division === 'u16'
+                          COMPETITION_GROUPS_INFO[perf.competitionCategory].division === 'u14'
+                            ? 'bg-cyan-50 text-cyan-800 border-cyan-200'
+                            : COMPETITION_GROUPS_INFO[perf.competitionCategory].division === 'u16'
                             ? 'bg-purple-50 text-purple-800 border-purple-200'
                             : COMPETITION_GROUPS_INFO[perf.competitionCategory].division === 'u18'
                             ? 'bg-emerald-50 text-emerald-800 border-emerald-200'

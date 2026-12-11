@@ -67,7 +67,11 @@ export function AthleteCard({
             </span>
             <span
               className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                division === 'u16'
+                division === 'u14'
+                  ? isBright
+                    ? 'bg-cyan-50 text-cyan-700 border-cyan-200'
+                    : 'bg-cyan-950/60 text-cyan-300 border-cyan-800/80'
+                  : division === 'u16'
                   ? isBright
                     ? 'bg-purple-50 text-purple-700 border-purple-200'
                     : 'bg-purple-950/60 text-purple-300 border-purple-800/80'

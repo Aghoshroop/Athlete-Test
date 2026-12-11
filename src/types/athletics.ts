@@ -69,6 +69,8 @@ export interface AthleticsEventDefinition {
     youth_girls_u18?: EventGenderParameters;
     sub_junior_boys_u16?: EventGenderParameters;
     sub_junior_girls_u16?: EventGenderParameters;
+    sub_junior_boys_u14?: EventGenderParameters;
+    sub_junior_girls_u14?: EventGenderParameters;
   };
 }
 

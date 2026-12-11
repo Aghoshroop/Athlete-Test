@@ -74,6 +74,14 @@ export const SEED_ATHLETICS_EVENTS: AthleticsEventDefinition[] = [
         qualifyingStandard: '7.19s',
         benchmarks: { elite: '< 7.15s', national: '< 7.45s', club: '< 7.85s' },
       },
+      sub_junior_boys_u14: {
+        qualifyingStandard: '7.65s (60m NIDJAM U14)',
+        benchmarks: { elite: '< 7.45s', national: '< 7.85s', club: '< 8.40s' },
+      },
+      sub_junior_girls_u14: {
+        qualifyingStandard: '8.20s (60m NIDJAM U14)',
+        benchmarks: { elite: '< 8.00s', national: '< 8.45s', club: '< 9.10s' },
+      },
     },
   },
   {
@@ -135,6 +143,14 @@ export const SEED_ATHLETICS_EVENTS: AthleticsEventDefinition[] = [
       sub_junior_girls_u16: {
         qualifyingStandard: '12.30s',
         benchmarks: { elite: '< 12.10s', national: '< 12.60s', club: '< 13.50s' },
+      },
+      sub_junior_boys_u14: {
+        qualifyingStandard: '11.80s (U14 Dev — primary NIDJAM sprint is 60m)',
+        benchmarks: { elite: '< 11.60s', national: '< 12.20s', club: '< 13.10s' },
+      },
+      sub_junior_girls_u14: {
+        qualifyingStandard: '12.85s (U14 Dev — primary NIDJAM sprint is 60m)',
+        benchmarks: { elite: '< 12.60s', national: '< 13.20s', club: '< 14.20s' },
       },
     },
   },
@@ -438,6 +454,18 @@ export const SEED_ATHLETICS_EVENTS: AthleticsEventDefinition[] = [
         qualifyingStandard: '12.20s (80mH)',
         benchmarks: { elite: '< 11.90s (80mH)', national: '< 12.60s', club: '< 13.60s' },
       },
+      sub_junior_boys_u14: {
+        hurdleHeightM: 0.762,
+        barrierCount: 8,
+        hurdleSpacing: 'Developmental 80m Hurdles @ 0.762m (NIDJAM U14 uses Triathlons A/B/C)',
+        benchmarks: { elite: '< 12.30s (80mH)', national: '< 13.10s', club: '< 14.20s' },
+      },
+      sub_junior_girls_u14: {
+        hurdleHeightM: 0.686,
+        barrierCount: 8,
+        hurdleSpacing: 'Developmental 60m/80m Low Hurdles @ 0.686m (NIDJAM U14 uses Triathlons)',
+        benchmarks: { elite: '< 12.60s (80mH)', national: '< 13.40s', club: '< 14.60s' },
+      },
     },
   },
   {
@@ -524,6 +552,18 @@ export const SEED_ATHLETICS_EVENTS: AthleticsEventDefinition[] = [
         hurdleSpacing: 'Contested as 80m Hurdles @ 0.762m (12.00m to H1, 8.00m between, 8 barriers)',
         qualifyingStandard: '12.20s (80mH)',
         benchmarks: { elite: '< 11.90s (80mH)', national: '< 12.60s', club: '< 13.60s' },
+      },
+      sub_junior_boys_u14: {
+        hurdleHeightM: 0.762,
+        barrierCount: 8,
+        hurdleSpacing: 'Developmental 80m Hurdles @ 0.762m (U14 Boys)',
+        benchmarks: { elite: '< 12.30s (80mH)', national: '< 13.10s', club: '< 14.20s' },
+      },
+      sub_junior_girls_u14: {
+        hurdleHeightM: 0.686,
+        barrierCount: 8,
+        hurdleSpacing: 'Developmental 60m/80m Low Hurdles @ 0.686m (U14 Girls)',
+        benchmarks: { elite: '< 12.60s (80mH)', national: '< 13.40s', club: '< 14.60s' },
       },
     },
   },
@@ -639,6 +679,18 @@ export const SEED_ATHLETICS_EVENTS: AthleticsEventDefinition[] = [
         hurdleSpacing: '300mH / 400mH Developmental U16 Girls @ 0.762m',
         benchmarks: { elite: '< 1:01.00', national: '< 1:04.50', club: '< 1:09.00' },
       },
+      sub_junior_boys_u14: {
+        hurdleHeightM: 0.686,
+        barrierCount: 7,
+        hurdleSpacing: '200mH / 300mH Developmental U14 Boys @ 0.686m',
+        benchmarks: { elite: '< 43.00s (300mH)', national: '< 47.00s', club: '< 52.00s' },
+      },
+      sub_junior_girls_u14: {
+        hurdleHeightM: 0.686,
+        barrierCount: 7,
+        hurdleSpacing: '200mH / 300mH Developmental U14 Girls @ 0.686m',
+        benchmarks: { elite: '< 46.50s (300mH)', national: '< 50.50s', club: '< 55.50s' },
+      },
     },
   },
 
@@ -666,6 +718,14 @@ export const SEED_ATHLETICS_EVENTS: AthleticsEventDefinition[] = [
         worldRecord: { mark: '1:21.63', athlete: 'Mary Moraa', year: 2024 },
         qualifyingStandard: '1:25.00',
         benchmarks: { elite: '< 1:24.50', national: '< 1:29.00', club: '< 1:35.00' },
+      },
+      sub_junior_boys_u14: {
+        qualifyingStandard: '1:34.00 (600m NIDJAM U14 Triathlon C)',
+        benchmarks: { elite: '< 1:31.00', national: '< 1:37.00', club: '< 1:46.00' },
+      },
+      sub_junior_girls_u14: {
+        qualifyingStandard: '1:44.00 (600m NIDJAM U14 Triathlon C)',
+        benchmarks: { elite: '< 1:41.00', national: '< 1:48.00', club: '< 1:58.00' },
       },
     },
   },
@@ -1244,6 +1304,16 @@ export const SEED_ATHLETICS_EVENTS: AthleticsEventDefinition[] = [
         qualifyingStandard: '13.50m (3kg)',
         benchmarks: { elite: '> 14.50m', national: '> 12.80m', club: '> 10.60m' },
       },
+      sub_junior_boys_u14: {
+        implementWeightKg: 1.0,
+        implementSpec: '1.000 kg Shot Put Back Throw (AFI NIDJAM U14 Triathlon B Spec)',
+        benchmarks: { elite: '> 14.50m (1kg Back Throw)', national: '> 12.20m', club: '> 9.80m' },
+      },
+      sub_junior_girls_u14: {
+        implementWeightKg: 1.0,
+        implementSpec: '1.000 kg Shot Put Back Throw (AFI NIDJAM U14 Triathlon B Spec)',
+        benchmarks: { elite: '> 12.50m (1kg Back Throw)', national: '> 10.40m', club: '> 8.20m' },
+      },
     },
   },
   {
@@ -1323,6 +1393,16 @@ export const SEED_ATHLETICS_EVENTS: AthleticsEventDefinition[] = [
         qualifyingStandard: '39.00m',
         benchmarks: { elite: '> 43.00m', national: '> 37.50m', club: '> 31.00m' },
       },
+      sub_junior_boys_u14: {
+        implementWeightKg: 1.0,
+        implementSpec: '1.000 kg (U14 Boys Dev Spec — NIDJAM uses Kids Javelin/Back Throw)',
+        benchmarks: { elite: '> 38.00m', national: '> 32.00m', club: '> 25.00m' },
+      },
+      sub_junior_girls_u14: {
+        implementWeightKg: 0.75,
+        implementSpec: '0.750 kg (U14 Girls Dev Spec — NIDJAM uses Kids Javelin/Back Throw)',
+        benchmarks: { elite: '> 32.00m', national: '> 27.00m', club: '> 21.00m' },
+      },
     },
   },
   {
@@ -1401,6 +1481,16 @@ export const SEED_ATHLETICS_EVENTS: AthleticsEventDefinition[] = [
         implementSpec: '3.000 kg (U16 Girls Dev), wire length 1160-1195mm',
         qualifyingStandard: '51.00m (3kg)',
         benchmarks: { elite: '> 55.00m', national: '> 48.00m', club: '> 40.00m' },
+      },
+      sub_junior_boys_u14: {
+        implementWeightKg: 3.0,
+        implementSpec: '3.000 kg (U14 Boys Dev)',
+        benchmarks: { elite: '> 48.00m', national: '> 40.00m', club: '> 32.00m' },
+      },
+      sub_junior_girls_u14: {
+        implementWeightKg: 2.0,
+        implementSpec: '2.000 kg (U14 Girls Dev)',
+        benchmarks: { elite: '> 44.00m', national: '> 37.00m', club: '> 29.00m' },
       },
     },
   },
@@ -1486,6 +1576,16 @@ export const SEED_ATHLETICS_EVENTS: AthleticsEventDefinition[] = [
         implementSpec: '500 grams (U16 Girls AFI Spec), length 2.00-2.10m',
         qualifyingStandard: '42.00m (500g)',
         benchmarks: { elite: '> 46.50m', national: '> 40.50m', club: '> 33.00m' },
+      },
+      sub_junior_boys_u14: {
+        implementWeightKg: 0.3,
+        implementSpec: 'Kids Javelin (~300g) with 5m shortened approach (AFI NIDJAM U14 compulsory)',
+        benchmarks: { elite: '> 42.00m', national: '> 35.00m', club: '> 26.00m' },
+      },
+      sub_junior_girls_u14: {
+        implementWeightKg: 0.3,
+        implementSpec: 'Kids Javelin (~300g) with 5m shortened approach (AFI NIDJAM U14 compulsory)',
+        benchmarks: { elite: '> 36.00m', national: '> 29.50m', club: '> 21.50m' },
       },
     },
   },

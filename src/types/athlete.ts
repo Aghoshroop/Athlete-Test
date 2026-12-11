@@ -2,7 +2,7 @@ import type { SportZone } from './zone';
 
 export type SexGroup = 'male' | 'female';
 
-export type AgeDivision = 'senior' | 'u20' | 'u18' | 'u16';
+export type AgeDivision = 'senior' | 'u20' | 'u18' | 'u16' | 'u14';
 
 export type CompetitionGroupCategory =
   | 'senior_men'
@@ -12,7 +12,9 @@ export type CompetitionGroupCategory =
   | 'youth_boys_u18'
   | 'youth_girls_u18'
   | 'sub_junior_boys_u16'
-  | 'sub_junior_girls_u16';
+  | 'sub_junior_girls_u16'
+  | 'sub_junior_boys_u14'
+  | 'sub_junior_girls_u14';
 
 export interface CompetitionGroupMeta {
   id: CompetitionGroupCategory;
@@ -107,7 +109,7 @@ export const COMPETITION_GROUPS_INFO: Record<CompetitionGroupCategory, Competiti
     code: 'U16-B',
     sex: 'male',
     division: 'u16',
-    ageRule: 'Below 16 (<16y)',
+    ageRule: 'Below 16 (14–15y)',
     isJuniorU20: false,
     isYouthOrJunior: true,
     description: 'Sub-Junior Boys U16 implements (4.00 kg SP, 1.25 kg DT, 600 g JT, 0.838 m Sprint Hurdles) & U16 norms.',
@@ -119,10 +121,34 @@ export const COMPETITION_GROUPS_INFO: Record<CompetitionGroupCategory, Competiti
     code: 'U16-G',
     sex: 'female',
     division: 'u16',
-    ageRule: 'Below 16 (<16y)',
+    ageRule: 'Below 16 (14–15y)',
     isJuniorU20: false,
     isYouthOrJunior: true,
     description: 'Sub-Junior Girls U16 implements (3.00 kg SP, 1.00 kg DT, 500 g JT, 0.762 m 80mH/100mH) & U16 norms.',
+  },
+  sub_junior_boys_u14: {
+    id: 'sub_junior_boys_u14',
+    label: 'Sub-Junior Boys U14',
+    shortLabel: 'Boys U14',
+    code: 'U14-B',
+    sex: 'male',
+    division: 'u14',
+    ageRule: 'Below 14 (<14y)',
+    isJuniorU20: false,
+    isYouthOrJunior: true,
+    description: 'U14 Boys (AFI NIDJAM Triathlons A/B/C: 60m, 600m, LJ 5m approach, Scissor HJ, 1kg Back Throw & Kids Javelin).',
+  },
+  sub_junior_girls_u14: {
+    id: 'sub_junior_girls_u14',
+    label: 'Sub-Junior Girls U14',
+    shortLabel: 'Girls U14',
+    code: 'U14-G',
+    sex: 'female',
+    division: 'u14',
+    ageRule: 'Below 14 (<14y)',
+    isJuniorU20: false,
+    isYouthOrJunior: true,
+    description: 'U14 Girls (AFI NIDJAM Triathlons A/B/C: 60m, 600m, LJ 5m approach, Scissor HJ, 1kg Back Throw & Kids Javelin).',
   },
 };
 
@@ -135,6 +161,8 @@ export const ALL_COMPETITION_GROUPS: CompetitionGroupCategory[] = [
   'youth_girls_u18',
   'sub_junior_boys_u16',
   'sub_junior_girls_u16',
+  'sub_junior_boys_u14',
+  'sub_junior_girls_u14',
 ];
 
 export type AthleteStatus = 'active' | 'injured' | 'rehabilitation' | 'off-season' | 'retired';
@@ -256,6 +284,7 @@ export function getCategoryForDivisionAndSex(
   division: AgeDivision,
   sex: SexGroup
 ): CompetitionGroupCategory {
+  if (division === 'u14') return sex === 'female' ? 'sub_junior_girls_u14' : 'sub_junior_boys_u14';
   if (division === 'u16') return sex === 'female' ? 'sub_junior_girls_u16' : 'sub_junior_boys_u16';
   if (division === 'u18') return sex === 'female' ? 'youth_girls_u18' : 'youth_boys_u18';
   if (division === 'u20') return sex === 'female' ? 'junior_women_u20' : 'junior_men_u20';
@@ -269,7 +298,10 @@ export function suggestCompetitionCategory(
 ): CompetitionGroupCategory {
   if (dobString) {
     const intAge = calculateAgeInteger(dobString, targetDateString);
-    if (intAge > 0 && intAge < 16) {
+    if (intAge > 0 && intAge < 14) {
+      return getCategoryForDivisionAndSex('u14', sex);
+    }
+    if (intAge >= 14 && intAge < 16) {
       return getCategoryForDivisionAndSex('u16', sex);
     }
     if (intAge >= 16 && intAge < 18) {

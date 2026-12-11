@@ -143,11 +143,11 @@ export function EventsSpecificationCatalog({ theme = 'bright' }: EventsSpecifica
             </h3>
           </div>
           <p className={`text-xs mt-1 ${isBright ? 'text-slate-500' : 'text-slate-400'}`}>
-            Official World Athletics, Youth &amp; AFI specs across Senior (20+), Junior U20, Youth U18 &amp; Sub-Junior U16
+            Official World Athletics, Youth &amp; AFI specs across Senior (20+), Junior U20, Youth U18, U16 &amp; U14
           </p>
         </div>
 
-        {/* 8-Group Toggle & Comparison Mode */}
+        {/* 10-Group Toggle & Comparison Mode */}
         <div className="flex flex-wrap items-center gap-2">
           <div className={`p-1 rounded-xl flex flex-wrap items-center gap-1 border ${
             isBright ? 'bg-slate-100 border-slate-200' : 'bg-slate-900 border-slate-800'
@@ -185,7 +185,7 @@ export function EventsSpecificationCatalog({ theme = 'bright' }: EventsSpecifica
                 : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
             }`}
           >
-            {viewMode === 'comparison' ? '✓ Comparing Divisions' : 'Compare Senior / U20 / U18 / U16'}
+            {viewMode === 'comparison' ? '✓ Comparing Divisions' : 'Compare Sr / U20 / U18 / U16 / U14'}
           </button>
         </div>
       </div>
@@ -267,7 +267,9 @@ export function EventsSpecificationCatalog({ theme = 'bright' }: EventsSpecifica
                       {evt.category} • {evt.eventGroup}
                     </span>
                     <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                      groupMeta.division === 'u16'
+                      groupMeta.division === 'u14'
+                        ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/50 dark:text-cyan-300'
+                        : groupMeta.division === 'u16'
                         ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300'
                         : groupMeta.division === 'u18'
                         ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
@@ -415,13 +417,13 @@ export function EventsSpecificationCatalog({ theme = 'bright' }: EventsSpecifica
           })}
         </div>
       ) : (() => {
-        /* Comparison View across All 8 Categories (Men/Boys Progression, Women/Girls Progression, or M vs F within Active Division) */
+        /* Comparison View across All 10 Categories (Men/Boys Progression, Women/Girls Progression, or M vs F within Active Division) */
           const activeDiv: AgeDivision = COMPETITION_GROUPS_INFO[selectedGroup].division;
           const activeCols: Array<{
             cat: CompetitionGroupCategory;
             label: string;
             badge: string;
-            accent: 'blue' | 'rose' | 'amber' | 'emerald' | 'purple';
+            accent: 'blue' | 'rose' | 'amber' | 'emerald' | 'purple' | 'cyan';
             indSex?: 'men' | 'women';
           }> =
             comparisonPreset === 'men_progression'
@@ -429,14 +431,16 @@ export function EventsSpecificationCatalog({ theme = 'bright' }: EventsSpecifica
                   { cat: 'senior_men', label: 'Senior Men', badge: 'SR-M', accent: 'blue', indSex: 'men' },
                   { cat: 'junior_men_u20', label: 'Junior Men U20', badge: 'U20-M', accent: 'amber' },
                   { cat: 'youth_boys_u18', label: 'Youth Boys U18', badge: 'U18-B', accent: 'emerald' },
-                  { cat: 'sub_junior_boys_u16', label: 'Sub-Jr Boys U16', badge: 'U16-B', accent: 'purple' },
+                  { cat: 'sub_junior_boys_u16', label: 'Boys U16', badge: 'U16-B', accent: 'purple' },
+                  { cat: 'sub_junior_boys_u14', label: 'Boys U14', badge: 'U14-B', accent: 'cyan' },
                 ]
               : comparisonPreset === 'women_progression'
               ? [
                   { cat: 'senior_women', label: 'Senior Women', badge: 'SR-F', accent: 'rose', indSex: 'women' },
                   { cat: 'junior_women_u20', label: 'Junior Women U20', badge: 'U20-F', accent: 'amber' },
                   { cat: 'youth_girls_u18', label: 'Youth Girls U18', badge: 'U18-G', accent: 'emerald' },
-                  { cat: 'sub_junior_girls_u16', label: 'Sub-Jr Girls U16', badge: 'U16-G', accent: 'purple' },
+                  { cat: 'sub_junior_girls_u16', label: 'Girls U16', badge: 'U16-G', accent: 'purple' },
+                  { cat: 'sub_junior_girls_u14', label: 'Girls U14', badge: 'U14-G', accent: 'cyan' },
                 ]
               : [
                   {
@@ -466,8 +470,8 @@ export function EventsSpecificationCatalog({ theme = 'bright' }: EventsSpecifica
                   isBright ? 'bg-slate-100 border-slate-200' : 'bg-slate-900 border-slate-800'
                 }`}>
                   {[
-                    { id: 'men_progression' as const, label: 'Men / Boys (Sr → U20 → U18 → U16)' },
-                    { id: 'women_progression' as const, label: 'Women / Girls (Sr → U20 → U18 → U16)' },
+                    { id: 'men_progression' as const, label: 'Men / Boys (Sr → U20 → U18 → U16 → U14)' },
+                    { id: 'women_progression' as const, label: 'Women / Girls (Sr → U20 → U18 → U16 → U14)' },
                     { id: 'division_pair' as const, label: `Active Division: ${activeDiv.toUpperCase()} (M vs F)` },
                   ].map((opt) => (
                     <button
@@ -526,7 +530,9 @@ export function EventsSpecificationCatalog({ theme = 'bright' }: EventsSpecifica
                                 ? 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-200/70 dark:border-amber-900/40'
                                 : col.accent === 'emerald'
                                 ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200/70 dark:border-emerald-900/40'
-                                : 'bg-purple-50/70 dark:bg-purple-950/20 border-purple-200/70 dark:border-purple-900/40'
+                                : col.accent === 'purple'
+                                ? 'bg-purple-50/70 dark:bg-purple-950/20 border-purple-200/70 dark:border-purple-900/40'
+                                : 'bg-cyan-50/70 dark:bg-cyan-950/20 border-cyan-200/70 dark:border-cyan-900/40'
                             }`}
                           >
                             <div>
@@ -564,7 +570,7 @@ export function EventsSpecificationCatalog({ theme = 'bright' }: EventsSpecifica
 
               {/* Desktop & Tablet Table (>= md) with Internal Scroll Container */}
               <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 w-full max-w-full">
-                <table className="w-full min-w-[780px] text-xs text-left border-collapse">
+                <table className="w-full min-w-[920px] text-xs text-left border-collapse">
                   <thead>
                     <tr className={`border-b ${isBright ? 'bg-slate-100 text-slate-700' : 'bg-slate-900 text-slate-300'}`}>
                       <th className="p-3 font-bold">Athletics Discipline</th>
