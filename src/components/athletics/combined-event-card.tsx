@@ -1,11 +1,19 @@
 'use client';
 
 import React, { useState } from 'react';
-import { calculateCombinedEventScore, DECATHLON_EVENTS, HEPTATHLON_EVENTS } from '@/lib/scoring/combined-events';
+import {
+  calculateCombinedEventScore,
+  CombinedFormatCode,
+  DECATHLON_EVENTS,
+  HEPTATHLON_EVENTS,
+  TRIATHLON_A_EVENTS,
+  TRIATHLON_B_EVENTS,
+  TRIATHLON_C_EVENTS,
+} from '@/lib/scoring/combined-events';
 import { Trophy, Calendar, Award } from 'lucide-react';
 
 export function CombinedEventCard() {
-  const [format, setFormat] = useState<'DEC' | 'HEP'>('DEC');
+  const [format, setFormat] = useState<CombinedFormatCode>('DEC');
 
   // Realistic sample results for Decathlon
   const [decathlonMarks, setDecathlonMarks] = useState<Record<string, number>>({
@@ -32,8 +40,27 @@ export function CombinedEventCard() {
     '800m': 134.5, // 2:14.50
   });
 
-  const marks = format === 'DEC' ? decathlonMarks : heptathlonMarks;
-  const setMarks = format === 'DEC' ? setDecathlonMarks : setHeptathlonMarks;
+  // Realistic sample results for U14 Triathlons A, B & C
+  const [triMarks, setTriMarks] = useState<Record<string, number>>({
+    '60m': 7.95,
+    long_jump: 4.85,
+    high_jump: 1.48,
+    back_throw_1kg: 11.8,
+    '600m_trial': 96.5,
+  });
+
+  const marks =
+    format === 'DEC'
+      ? decathlonMarks
+      : format === 'HEP'
+      ? heptathlonMarks
+      : triMarks;
+  const setMarks =
+    format === 'DEC'
+      ? setDecathlonMarks
+      : format === 'HEP'
+      ? setHeptathlonMarks
+      : setTriMarks;
 
   const scoreSheet = calculateCombinedEventScore(format, marks);
 
@@ -42,7 +69,16 @@ export function CombinedEventCard() {
     setMarks((prev) => ({ ...prev, [code]: num }));
   };
 
-  const formulas = format === 'DEC' ? DECATHLON_EVENTS : HEPTATHLON_EVENTS;
+  const formulas =
+    format === 'DEC'
+      ? DECATHLON_EVENTS
+      : format === 'HEP'
+      ? HEPTATHLON_EVENTS
+      : format === 'TRI_A'
+      ? TRIATHLON_A_EVENTS
+      : format === 'TRI_B'
+      ? TRIATHLON_B_EVENTS
+      : TRIATHLON_C_EVENTS;
   const day1Events = formulas.filter((e) => e.day === 1);
   const day2Events = formulas.filter((e) => e.day === 2);
 
@@ -63,23 +99,26 @@ export function CombinedEventCard() {
         </div>
 
         {/* Switch Format */}
-        <div className="grid grid-cols-2 sm:flex sm:items-center bg-slate-100 p-1 rounded-lg w-full sm:w-auto">
-          <button
-            onClick={() => setFormat('DEC')}
-            className={`px-2.5 sm:px-3 py-1.5 sm:py-1 text-xs font-bold rounded-md transition text-center ${
-              format === 'DEC' ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            Decathlon (Men)
-          </button>
-          <button
-            onClick={() => setFormat('HEP')}
-            className={`px-2.5 sm:px-3 py-1.5 sm:py-1 text-xs font-bold rounded-md transition text-center ${
-              format === 'HEP' ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            Heptathlon (Women)
-          </button>
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-1 bg-slate-100 p-1 rounded-lg w-full sm:w-auto">
+          {[
+            { id: 'DEC' as const, label: 'Decathlon (Men)' },
+            { id: 'HEP' as const, label: 'Heptathlon (Women)' },
+            { id: 'TRI_A' as const, label: 'U14 Triathlon A' },
+            { id: 'TRI_B' as const, label: 'U14 Triathlon B' },
+            { id: 'TRI_C' as const, label: 'U14 Triathlon C' },
+          ].map((btn) => (
+            <button
+              key={btn.id}
+              onClick={() => setFormat(btn.id)}
+              className={`px-2.5 sm:px-3 py-1.5 sm:py-1 text-xs font-bold rounded-md transition text-center ${
+                format === btn.id
+                  ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {btn.label}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -102,12 +141,12 @@ export function CombinedEventCard() {
         </div>
       </div>
 
-      {/* Events Table (Day 1 & Day 2) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {/* Events Table (Day 1 & Day 2 when applicable) */}
+      <div className={`grid grid-cols-1 ${day2Events.length > 0 ? 'md:grid-cols-2' : ''} gap-6`}>
         {/* Day 1 */}
         <div className="space-y-3">
           <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5 pb-2 border-b border-slate-200">
-            <Calendar className="w-3.5 h-3.5 text-rose-500" /> Day 1 Disciplines
+            <Calendar className="w-3.5 h-3.5 text-rose-500" /> {day2Events.length > 0 ? 'Day 1 Disciplines' : 'U14 Triathlon Disciplines'}
           </h4>
           <div className="space-y-2">
             {day1Events.map((evt) => {
@@ -138,6 +177,7 @@ export function CombinedEventCard() {
         </div>
 
         {/* Day 2 */}
+        {day2Events.length > 0 && (
         <div className="space-y-3">
           <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5 pb-2 border-b border-slate-200">
             <Calendar className="w-3.5 h-3.5 text-rose-500" /> Day 2 Disciplines
@@ -169,6 +209,7 @@ export function CombinedEventCard() {
             })}
           </div>
         </div>
+        )}
       </div>
     </div>
   );

@@ -336,16 +336,56 @@ export function AthleteBioEditModal({
                   <label className="block text-slate-300 font-semibold mb-1">
                     Primary Athletics Event *
                   </label>
+                  {activeGroupMeta.division === 'u14' && (
+                    <div className="mb-2 p-2.5 rounded-lg bg-cyan-950/50 border border-cyan-800/70 text-[11px] text-cyan-200 space-y-1.5">
+                      <div className="font-bold text-cyan-300">
+                        AFI NIDJAM U14 Triathlon Presets:
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { id: 'evt-u14-triathlon-a', label: 'Triathlon A (60m+LJ+HJ)' },
+                          { id: 'evt-u14-triathlon-b', label: 'Triathlon B (60m+LJ+1kg)' },
+                          { id: 'evt-u14-triathlon-c', label: 'Triathlon C (60m+LJ+600m)' },
+                        ].map((tri) => (
+                          <button
+                            key={tri.id}
+                            type="button"
+                            onClick={() => setPrimaryEventId(tri.id)}
+                            className={`px-2 py-1 rounded border text-[10px] font-bold transition ${
+                              primaryEventId === tri.id
+                                ? 'bg-cyan-600 border-cyan-500 text-white'
+                                : 'bg-slate-950 border-cyan-800 text-cyan-300 hover:text-white'
+                            }`}
+                          >
+                            {tri.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <select
                     value={primaryEventId}
                     onChange={(e) => setPrimaryEventId(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-hidden focus:ring-2 focus:ring-red-500 font-semibold"
                   >
-                    {SEED_ATHLETICS_EVENTS.map((e) => (
-                      <option key={e.id} value={e.id}>
-                        [{e.category.toUpperCase()}] {e.name}
-                      </option>
-                    ))}
+                    {activeGroupMeta.division === 'u14' && (
+                      <optgroup label="AFI NIDJAM U14 Triathlons & Events">
+                        {SEED_ATHLETICS_EVENTS.filter((ev) =>
+                          ['evt-u14-triathlon-a', 'evt-u14-triathlon-b', 'evt-u14-triathlon-c', 'evt-kids-javelin-u14', 'evt-back-throw-1kg', 'evt-60m', 'evt-600m-trial'].includes(ev.id)
+                        ).map((ev) => (
+                          <option key={`u14-${ev.id}`} value={ev.id}>
+                            [U14 NIDJAM] {ev.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    <optgroup label="All Athletics Disciplines">
+                      {SEED_ATHLETICS_EVENTS.map((e) => (
+                        <option key={e.id} value={e.id}>
+                          [{e.category.toUpperCase()}] {e.name}
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
 
                   {/* Category-Specific Parameter Preview */}

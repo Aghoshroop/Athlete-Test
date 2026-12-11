@@ -170,7 +170,7 @@ export interface PerformanceRecord {
 export interface CombinedEventScoreSheet {
   athleteId: string;
   competitionId: string;
-  combinedEventCode: 'DEC' | 'HEP' | 'PEN';
+  combinedEventCode: 'DEC' | 'HEP' | 'PEN' | 'TRI_A' | 'TRI_B' | 'TRI_C';
   disciplines: {
     eventId: string;
     eventName: string;

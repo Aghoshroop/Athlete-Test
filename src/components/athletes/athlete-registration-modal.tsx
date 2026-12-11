@@ -439,16 +439,66 @@ export function AthleteRegistrationModal({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Primary Athletics Event *
                   </label>
+                  {activeGroupMeta.division === 'u14' && (
+                    <div className="mb-2 p-2.5 rounded-lg bg-cyan-50 border border-cyan-200 text-[11px] text-cyan-900 space-y-1.5">
+                      <div className="font-bold text-cyan-800">
+                        AFI NIDJAM U14 Format — Choose Triathlon Group:
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { id: 'evt-u14-triathlon-a', label: 'Triathlon A (60m + LJ + Scissor HJ)' },
+                          { id: 'evt-u14-triathlon-b', label: 'Triathlon B (60m + LJ + 1kg Back Throw)' },
+                          { id: 'evt-u14-triathlon-c', label: 'Triathlon C (60m + LJ + 600m)' },
+                        ].map((tri) => (
+                          <button
+                            key={tri.id}
+                            type="button"
+                            onClick={() => {
+                              setPrimaryEventId(tri.id);
+                              setSecondaryEventIds((prev) =>
+                                prev.includes('evt-kids-javelin-u14')
+                                  ? prev.filter((id) => id !== tri.id)
+                                  : [...prev.filter((id) => id !== tri.id), 'evt-kids-javelin-u14']
+                              );
+                            }}
+                            className={`px-2 py-1 rounded-md border text-[10px] font-bold transition ${
+                              primaryEventId === tri.id
+                                ? 'bg-cyan-700 border-cyan-700 text-white shadow-2xs'
+                                : 'bg-white border-cyan-300 text-cyan-800 hover:bg-cyan-100'
+                            }`}
+                          >
+                            {tri.label}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-[10px] text-cyan-700">
+                        Selecting a U14 Triathlon also pairs compulsory <strong>Kids Javelin (U14)</strong> in Secondary Events.
+                      </p>
+                    </div>
+                  )}
                   <select
                     value={primaryEventId}
                     onChange={(e) => setPrimaryEventId(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-red-500 font-semibold text-slate-900"
                   >
-                    {SEED_ATHLETICS_EVENTS.map((evt) => (
-                      <option key={evt.id} value={evt.id}>
-                        [{evt.category.toUpperCase()}] {evt.name}
-                      </option>
-                    ))}
+                    {activeGroupMeta.division === 'u14' && (
+                      <optgroup label="AFI NIDJAM U14 Triathlons & Compulsory Events">
+                        {SEED_ATHLETICS_EVENTS.filter((evt) =>
+                          ['evt-u14-triathlon-a', 'evt-u14-triathlon-b', 'evt-u14-triathlon-c', 'evt-kids-javelin-u14', 'evt-back-throw-1kg', 'evt-60m', 'evt-600m-trial'].includes(evt.id)
+                        ).map((evt) => (
+                          <option key={`u14-${evt.id}`} value={evt.id}>
+                            [U14 NIDJAM] {evt.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    <optgroup label="All Athletics Disciplines">
+                      {SEED_ATHLETICS_EVENTS.map((evt) => (
+                        <option key={evt.id} value={evt.id}>
+                          [{evt.category.toUpperCase()}] {evt.name}
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
 
                   {selectedPrimaryEvent && primaryGenderParams && (

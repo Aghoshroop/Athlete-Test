@@ -399,7 +399,46 @@ export function evaluateCategoryPerformance(
     timingMethod
   );
 
-  const categoryPercentile = interpolateCategoryPercentile(waRes.points, category);
+  let effectivePoints = waRes.points;
+  let tableVersion = waRes.tableVersion;
+  let notes = waRes.notes;
+  let categoryPercentile = interpolateCategoryPercentile(effectivePoints, category);
+
+  // Support AFI NIDJAM U14 Triathlon totals (points) & specialized U14 sub-disciplines
+  if (rawMeasurement > 0 && effectivePoints === 0) {
+    const isFemale = sex === 'female';
+    if (
+      normEventCode === 'u14_triathlon_a' ||
+      normEventCode === 'u14_triathlon_b' ||
+      normEventCode === 'u14_triathlon_c'
+    ) {
+      effectivePoints = Math.round(rawMeasurement);
+      tableVersion = 'AFI_NIDJAM_U14_TRIATHLON';
+      notes = `Evaluated using AFI NIDJAM ${meta.label} Triathlon cumulative scoring scale.`;
+      const scaleMax = isFemale ? 1850 : 1950;
+      categoryPercentile = Number(
+        Math.min(99.5, Math.max(0.5, (rawMeasurement / scaleMax) * 95)).toFixed(1)
+      );
+    } else if (normEventCode === 'kids_javelin_u14') {
+      effectivePoints = Math.max(0, Math.floor(21.5 * Math.pow(Math.max(0, rawMeasurement - 4), 1.05)));
+      tableVersion = 'AFI_NIDJAM_U14_KIDS_JAVELIN';
+      notes = `Kids Javelin (~300g, 5m approach) calibrated for ${meta.label}.`;
+      categoryPercentile = interpolateCategoryPercentile(effectivePoints, category);
+    } else if (normEventCode === 'back_throw_1kg') {
+      effectivePoints = Math.max(0, Math.floor(42.0 * Math.pow(Math.max(0, rawMeasurement - 2), 1.1)));
+      tableVersion = 'AFI_NIDJAM_U14_BACK_THROW';
+      notes = `1kg Shot Put Back Throw calibrated for ${meta.label} Triathlon Group B.`;
+      categoryPercentile = interpolateCategoryPercentile(effectivePoints, category);
+    } else if (normEventCode === '600m_trial') {
+      const bSec = isFemale ? 185.0 : 170.0;
+      effectivePoints =
+        rawMeasurement < bSec ? Math.floor(0.35 * Math.pow(bSec - rawMeasurement, 1.78)) : 0;
+      tableVersion = 'AFI_NIDJAM_U14_600M';
+      notes = `600m Run calibrated for ${meta.label} Triathlon Group C.`;
+      categoryPercentile = interpolateCategoryPercentile(effectivePoints, category);
+    }
+  }
+
   const categoryTier = getCategoryTierFromPercentile(categoryPercentile);
 
   let implementOrHurdleLabel: string | undefined;
@@ -419,13 +458,13 @@ export function evaluateCategoryPerformance(
     rawMeasurement,
     effectiveMark: waRes.adjustedMark ?? rawMeasurement,
     handTimingOffsetSec: waRes.handTimingOffsetAppliedSec ?? 0,
-    waPoints: waRes.points,
+    waPoints: effectivePoints,
     isLegalForPoints: waRes.isLegalForPoints,
     categoryPercentile,
     categoryTier,
     resolvedParameters,
     implementOrHurdleLabel,
-    notes: waRes.notes,
-    tableVersion: waRes.tableVersion,
+    notes,
+    tableVersion,
   };
 }

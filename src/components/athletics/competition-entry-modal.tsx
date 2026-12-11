@@ -253,11 +253,24 @@ export function CompetitionEntryModal({
                 onChange={(e) => setEventId(e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-red-500 font-semibold text-slate-900"
               >
-                {SEED_ATHLETICS_EVENTS.map((evt) => (
-                  <option key={evt.id} value={evt.id}>
-                    [{evt.category.toUpperCase()}] {evt.name}
-                  </option>
-                ))}
+                {COMPETITION_GROUPS_INFO[resolvedCategory].division === 'u14' && (
+                  <optgroup label="AFI NIDJAM U14 Triathlons & Sub-Events">
+                    {SEED_ATHLETICS_EVENTS.filter((evt) =>
+                      ['evt-u14-triathlon-a', 'evt-u14-triathlon-b', 'evt-u14-triathlon-c', 'evt-kids-javelin-u14', 'evt-back-throw-1kg', 'evt-60m', 'evt-long-jump', 'evt-high-jump', 'evt-600m-trial'].includes(evt.id)
+                    ).map((evt) => (
+                      <option key={`u14-${evt.id}`} value={evt.id}>
+                        [U14 NIDJAM] {evt.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="All Athletics Disciplines">
+                  {SEED_ATHLETICS_EVENTS.map((evt) => (
+                    <option key={evt.id} value={evt.id}>
+                      [{evt.category.toUpperCase()}] {evt.name}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
 
               {/* Event Category-Specific Parameters Badge */}
