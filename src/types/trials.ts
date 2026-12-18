@@ -16,7 +16,7 @@ export interface TrialMeet {
 export interface TrialAthleteEntry {
   id: string;
   meetId: string;
-  bibNumber: string;
+  bibNumber?: string;
   fullName: string;
   ageDivision: AgeDivision;
   sex: SexGroup;

@@ -34,6 +34,7 @@ export function TrialResultSheetCard({
   const showAttempts =
     sheet.unit === 'meters' &&
     sheet.rows.some((r) => r.attemptsFormatted && r.attemptsFormatted.length > 0);
+  const showBib = sheet.rows.some((r) => Boolean(r.athlete.bibNumber?.trim()));
 
   return (
     <section
@@ -201,10 +202,13 @@ export function TrialResultSheetCard({
                     <div className="font-black text-sm text-slate-900 truncate">
                       {row.athlete.fullName}
                     </div>
-                    <div className="text-[11px] font-semibold text-slate-500 truncate">
-                      Bib #{row.athlete.bibNumber || '—'}
-                      {row.athlete.clubOrSquad ? ` • ${row.athlete.clubOrSquad}` : ''}
-                    </div>
+                    {(row.athlete.bibNumber?.trim() || row.athlete.clubOrSquad) && (
+                      <div className="text-[11px] font-semibold text-slate-500 truncate">
+                        {row.athlete.bibNumber?.trim() ? `Bib #${row.athlete.bibNumber}` : ''}
+                        {row.athlete.bibNumber?.trim() && row.athlete.clubOrSquad ? ' • ' : ''}
+                        {row.athlete.clubOrSquad || ''}
+                      </div>
+                    )}
                     {showAttempts && row.attemptsFormatted && row.attemptsFormatted.length > 0 && (
                       <div className="text-[10px] font-mono text-slate-500 mt-1">
                         Att: {row.attemptsFormatted.slice(0, 3).join(' | ')}
@@ -257,7 +261,9 @@ export function TrialResultSheetCard({
               <th className="py-2.5 px-3 font-black uppercase tracking-wider w-16 text-center">
                 Rank
               </th>
-              <th className="py-2.5 px-3 font-black uppercase tracking-wider w-20">Bib #</th>
+              {showBib && (
+                <th className="py-2.5 px-3 font-black uppercase tracking-wider w-20">Bib #</th>
+              )}
               <th className="py-2.5 px-3 font-black uppercase tracking-wider">Athlete Name</th>
               <th className="py-2.5 px-3 font-black uppercase tracking-wider">Club / Squad</th>
               {showAttempts && (
@@ -323,9 +329,11 @@ export function TrialResultSheetCard({
                       {row.rankDisplay}
                     </span>
                   </td>
-                  <td className="py-2.5 px-3 font-mono font-bold text-slate-700">
-                    {row.athlete.bibNumber || '—'}
-                  </td>
+                  {showBib && (
+                    <td className="py-2.5 px-3 font-mono font-bold text-slate-700">
+                      {row.athlete.bibNumber || '—'}
+                    </td>
+                  )}
                   <td className="py-2.5 px-3 font-extrabold text-slate-900">
                     {row.athlete.fullName}
                   </td>

@@ -232,19 +232,21 @@ function RosterSectionCard({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 flex-wrap min-w-0">
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono text-xs font-black ${
-                              isFemale
-                                ? isLight
-                                  ? 'bg-rose-100 text-rose-800'
-                                  : 'bg-rose-500/20 text-rose-300'
-                                : isLight
-                                ? 'bg-indigo-100 text-indigo-800'
-                                : 'bg-indigo-500/20 text-indigo-300'
-                            }`}
-                          >
-                            #{ath.bibNumber}
-                          </span>
+                          {ath.bibNumber?.trim() && (
+                            <span
+                              className={`px-2 py-0.5 rounded font-mono text-xs font-black ${
+                                isFemale
+                                  ? isLight
+                                    ? 'bg-rose-100 text-rose-800'
+                                    : 'bg-rose-500/20 text-rose-300'
+                                  : isLight
+                                  ? 'bg-indigo-100 text-indigo-800'
+                                  : 'bg-indigo-500/20 text-indigo-300'
+                              }`}
+                            >
+                              #{ath.bibNumber}
+                            </span>
+                          )}
                           <span className="font-bold text-sm sm:text-sm truncate">
                             {ath.fullName}
                           </span>
@@ -489,16 +491,6 @@ export function EventTrialsWorkspace({
     });
   }, [regCategory, regEventFilter, regEventQuery]);
 
-  // Suggest next Bib automatically
-  const suggestedBib = useMemo(() => {
-    let maxNum = 100;
-    for (const a of meetAthletes) {
-      const n = Number(a.bibNumber);
-      if (Number.isFinite(n) && n > maxNum) maxNum = n;
-    }
-    return String(maxNum + 1);
-  }, [meetAthletes]);
-
   // --- Handlers: Meet Lifecycle ---
   const handleCreateMeet = (e: React.FormEvent) => {
     e.preventDefault();
@@ -641,7 +633,7 @@ export function EventTrialsWorkspace({
     const entry: TrialAthleteEntry = {
       id: existing?.id || generateId('trial-ath'),
       meetId: activeMeet.id,
-      bibNumber: regBib.trim() || existing?.bibNumber || suggestedBib,
+      bibNumber: regBib.trim(),
       fullName: cleanName,
       ageDivision: regDivision,
       sex: regSex,
@@ -659,7 +651,7 @@ export function EventTrialsWorkspace({
     setRegNotice(
       existing
         ? `Updated ${entry.fullName} (${COMPETITION_GROUPS_INFO[entry.competitionCategory].label}) • ${entry.selectedEventIds.length} event(s).`
-        : `Registered ${entry.fullName} (#${entry.bibNumber}) in ${COMPETITION_GROUPS_INFO[entry.competitionCategory].label} for ${entry.selectedEventIds.length} trial event(s).`
+        : `Registered ${entry.fullName}${entry.bibNumber ? ` (#${entry.bibNumber})` : ''} in ${COMPETITION_GROUPS_INFO[entry.competitionCategory].label} for ${entry.selectedEventIds.length} trial event(s).`
     );
     resetRegForm();
   };
@@ -667,7 +659,7 @@ export function EventTrialsWorkspace({
   const handleStartEditAthlete = (ath: TrialAthleteEntry) => {
     setEditingAthleteId(ath.id);
     setRegName(ath.fullName);
-    setRegBib(ath.bibNumber);
+    setRegBib(ath.bibNumber || '');
     setRegClub(ath.clubOrSquad || '');
     setRegSex(ath.sex);
     setRegDivision(ath.ageDivision);
@@ -698,7 +690,7 @@ export function EventTrialsWorkspace({
         .join(' ');
       return (
         ath.fullName.toLowerCase().includes(q) ||
-        ath.bibNumber.toLowerCase().includes(q) ||
+        (ath.bibNumber || '').toLowerCase().includes(q) ||
         (ath.clubOrSquad || '').toLowerCase().includes(q) ||
         COMPETITION_GROUPS_INFO[ath.competitionCategory].label.toLowerCase().includes(q) ||
         eventNames.includes(q)
@@ -746,7 +738,7 @@ export function EventTrialsWorkspace({
         s.rows.some(
           (r) =>
             r.athlete.fullName.toLowerCase().includes(q) ||
-            r.athlete.bibNumber.toLowerCase().includes(q)
+            (r.athlete.bibNumber || '').toLowerCase().includes(q)
         )
     );
   }, [allRankedSheets, scoreSearchQuery]);
@@ -837,7 +829,7 @@ export function EventTrialsWorkspace({
         s.rows.some(
           (r) =>
             r.athlete.fullName.toLowerCase().includes(q) ||
-            r.athlete.bibNumber.toLowerCase().includes(q)
+            (r.athlete.bibNumber || '').toLowerCase().includes(q)
         )
       );
     });
@@ -1433,13 +1425,13 @@ export function EventTrialsWorkspace({
               </div>
               <div className="col-span-1 sm:col-span-3">
                 <label className={`block text-[11px] font-bold mb-1 ${mutedTextCls}`}>
-                  Bib / Chest #
+                  Bib # (Optional)
                 </label>
                 <input
                   type="text"
                   value={regBib}
                   onChange={(e) => setRegBib(e.target.value)}
-                  placeholder={suggestedBib}
+                  placeholder="Optional"
                   className={`w-full px-3 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-base sm:text-xs font-mono font-bold ${inputCls}`}
                 />
               </div>
@@ -2226,9 +2218,11 @@ export function EventTrialsWorkspace({
                             >
                               {row.rank !== null ? `#${row.rankDisplay}` : row.rankDisplay}
                             </span>
-                            <span className="font-mono text-xs font-bold text-amber-400">
-                              #{row.athlete.bibNumber}
-                            </span>
+                            {row.athlete.bibNumber?.trim() && (
+                              <span className="font-mono text-xs font-bold text-amber-400">
+                                #{row.athlete.bibNumber}
+                              </span>
+                            )}
                             <span className="font-extrabold text-sm sm:text-sm truncate">
                               {row.athlete.fullName}
                             </span>

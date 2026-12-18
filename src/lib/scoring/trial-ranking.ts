@@ -447,9 +447,11 @@ export function exportTrialSheetToCsv(sheet: RankedTrialSheet, meet?: TrialMeet)
   );
   lines.push('');
 
+  const hasBibColumn = sheet.rows.some((r) => Boolean(r.athlete.bibNumber?.trim()));
+
   const headers = [
     'Rank',
-    'Bib / Chest No.',
+    ...(hasBibColumn ? ['Bib / Chest No.'] : []),
     'Athlete Name',
     'Club / Squad',
     'Age Group',
@@ -471,7 +473,7 @@ export function exportTrialSheetToCsv(sheet: RankedTrialSheet, meet?: TrialMeet)
         : [];
     const base = [
       row.rankDisplay,
-      row.athlete.bibNumber,
+      ...(hasBibColumn ? [row.athlete.bibNumber || ''] : []),
       row.athlete.fullName,
       row.athlete.clubOrSquad || '',
       sheet.categoryLabel,
