@@ -45,6 +45,21 @@ export function getTrialEventDisplayName(evt: TrialCatalogEvent): string {
   return evt.isCustom ? evt.name.trim() : formatCleanTrialEventName(evt.name);
 }
 
+const DEFAULT_PLACEHOLDER_CLUBS = new Set([
+  'National Athletics High Performance Centre',
+  'National Athletics Performance Academy',
+  'Athletics Performance & Selection Board',
+]);
+
+/**
+ * Omits legacy/placeholder default organization names so athletes without an explicitly
+ * entered Club/Squad never show a random club on ranked sheets or CSV exports.
+ */
+export function resolveDisplayClub(club?: string): string {
+  const trimmed = club?.trim() || '';
+  return DEFAULT_PLACEHOLDER_CLUBS.has(trimmed) ? '' : trimmed;
+}
+
 export function buildTrialEventCatalog(
   customEvents: TrialCustomEvent[] = []
 ): TrialCatalogEvent[] {
@@ -508,6 +523,9 @@ export function exportTrialSheetToCsv(sheet: RankedTrialSheet, meet?: TrialMeet)
   lines.push('');
 
   const hasBibColumn = sheet.rows.some((r) => Boolean(r.athlete.bibNumber?.trim()));
+  const hasClubColumn = sheet.rows.some((r) => Boolean(resolveDisplayClub(r.athlete.clubOrSquad)));
+  const hasWindValues =
+    sheet.isWindApplicable && sheet.rows.some((r) => r.windMps !== undefined);
   const maxAttempts = Math.max(
     0,
     ...sheet.rows.map((r) => r.attemptsFormatted?.length ?? 0)
@@ -518,15 +536,13 @@ export function exportTrialSheetToCsv(sheet: RankedTrialSheet, meet?: TrialMeet)
     'Rank',
     ...(hasBibColumn ? ['Bib / Chest No.'] : []),
     'Athlete Name',
-    'Club / Squad',
+    ...(hasClubColumn ? ['Club / Squad'] : []),
     'Age Group',
     'Event',
     'Best Mark',
     ...attemptHeaders,
-    ...(sheet.isWindApplicable ? ['Wind (m/s)'] : []),
+    ...(hasWindValues ? ['Wind (m/s)'] : []),
     ...(sheet.unit === 'seconds' ? ['Timing'] : []),
-    'WA / NIDJAM Pts',
-    'Standard Tier',
     'Status',
   ];
   lines.push(headers.map(escapeCsvCell).join(','));
@@ -536,21 +552,20 @@ export function exportTrialSheetToCsv(sheet: RankedTrialSheet, meet?: TrialMeet)
       { length: maxAttempts },
       (_, i) => row.attemptsFormatted?.[i] ?? ''
     );
+    const clubVal = resolveDisplayClub(row.athlete.clubOrSquad);
     const base = [
       row.rankDisplay,
       ...(hasBibColumn ? [row.athlete.bibNumber || ''] : []),
       row.athlete.fullName,
-      row.athlete.clubOrSquad || '',
+      ...(hasClubColumn ? [clubVal] : []),
       sheet.categoryLabel,
       sheet.eventName,
       row.bestMarkFormatted,
       ...attemptCells,
-      ...(sheet.isWindApplicable
+      ...(hasWindValues
         ? [row.windMps !== undefined ? row.windMps.toFixed(1) : '']
         : []),
       ...(sheet.unit === 'seconds' ? [row.timingMethod || 'FAT'] : []),
-      row.waPoints !== undefined && row.rank !== null ? row.waPoints : '',
-      row.categoryTier || '',
       row.status,
     ];
     lines.push(base.map(escapeCsvCell).join(','));

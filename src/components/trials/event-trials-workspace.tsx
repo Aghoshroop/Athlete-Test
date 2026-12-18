@@ -32,6 +32,7 @@ import {
   GIRLS_WOMEN_GROUP_ORDER,
   isTrialEventAllowedForCategory,
   parseTrialMarkInput,
+  resolveDisplayClub,
   TrialCatalogEvent,
 } from '@/lib/scoring/trial-ranking';
 import { evaluateCategoryPerformance, TimingMethod } from '@/lib/scoring/wa-points';
@@ -258,9 +259,9 @@ function RosterSectionCard({
                           <span className="font-bold text-sm sm:text-sm truncate">
                             {ath.fullName}
                           </span>
-                          {ath.clubOrSquad && (
+                          {resolveDisplayClub(ath.clubOrSquad) && (
                             <span className={`text-[11px] truncate ${mutedTextCls}`}>
-                              ({ath.clubOrSquad})
+                              ({resolveDisplayClub(ath.clubOrSquad)})
                             </span>
                           )}
                         </div>
@@ -661,7 +662,7 @@ export function EventTrialsWorkspace({
     const cat = resolveAthleteCompetitionCategory(athlete);
     const meta = COMPETITION_GROUPS_INFO[cat];
     setRegName(athlete.fullName);
-    setRegClub(athlete.club || athlete.trainingSquad || clubName);
+    setRegClub(resolveDisplayClub(athlete.club));
     setRegSex(meta.sex);
     setRegDivision(meta.division);
     setRegSourceAthleteId(athlete.id);
@@ -707,7 +708,7 @@ export function EventTrialsWorkspace({
       ageDivision: regDivision,
       sex: regSex,
       competitionCategory: regCategory,
-      clubOrSquad: regClub.trim() || existing?.clubOrSquad || clubName,
+      clubOrSquad: regClub.trim() || undefined,
       selectedEventIds: Array.from(new Set(regEventIds)),
       sourceAthleteId: regSourceAthleteId ?? existing?.sourceAthleteId,
       createdAt: existing?.createdAt || now,
@@ -729,7 +730,7 @@ export function EventTrialsWorkspace({
     setEditingAthleteId(ath.id);
     setRegName(ath.fullName);
     setRegBib(ath.bibNumber || '');
-    setRegClub(ath.clubOrSquad || '');
+    setRegClub(resolveDisplayClub(ath.clubOrSquad));
     setRegSex(ath.sex);
     setRegDivision(ath.ageDivision);
     setRegEventIds(ath.selectedEventIds);
@@ -2504,9 +2505,9 @@ export function EventTrialsWorkspace({
                             <span className="font-extrabold text-sm sm:text-sm truncate">
                               {row.athlete.fullName}
                             </span>
-                            {row.athlete.clubOrSquad && (
+                            {resolveDisplayClub(row.athlete.clubOrSquad) && (
                               <span className={`hidden sm:inline text-[11px] truncate ${mutedTextCls}`}>
-                                • {row.athlete.clubOrSquad}
+                                • {resolveDisplayClub(row.athlete.clubOrSquad)}
                               </span>
                             )}
                           </div>

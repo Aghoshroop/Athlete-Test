@@ -205,7 +205,7 @@ export function TrialPrintModal({
         </div>
 
         {/* Printable A4 Sheet Stack */}
-        <div className="printable-scroll-body overflow-y-auto p-3 sm:p-6 space-y-6 bg-slate-200">
+        <div className="printable-scroll-body overflow-y-auto p-3 sm:p-6 space-y-6 print:space-y-0 bg-slate-200/90 print:bg-white">
           {filteredSheets.length === 0 ? (
             <div className="bg-white rounded-xl p-8 text-center text-slate-600 text-sm font-semibold">
               No sheets match this filter yet.
