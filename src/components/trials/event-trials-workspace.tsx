@@ -122,7 +122,10 @@ function matchesEventCategoryFilter(
   if (filter === 'u14_combined') {
     return (
       evt.category === 'combined' ||
+      evt.id === 'evt-long-jump-5m' ||
       evt.id === 'evt-kids-javelin-u14' ||
+      evt.id === 'evt-kids-javelin-5m' ||
+      evt.id === 'evt-kids-javelin-10m' ||
       evt.id === 'evt-back-throw-1kg' ||
       evt.id === 'evt-60m' ||
       evt.id === 'evt-600m-trial'

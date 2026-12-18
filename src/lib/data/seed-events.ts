@@ -1186,6 +1186,32 @@ export const SEED_ATHLETICS_EVENTS: AthleticsEventDefinition[] = [
     },
   },
   {
+    id: 'evt-long-jump-5m',
+    code: 'long_jump_5m',
+    name: '5m Approach Long Jump',
+    category: 'jumps',
+    eventGroup: 'jumps',
+    unit: 'meters',
+    measurementDirection: 'higher_is_better',
+    isWindApplicable: false,
+    isCombinedEvent: false,
+    description: 'Short-runup Long Jump from a standardized 5-meter approach used in youth trials, AFI NIDJAM U14 scouting, and technical takeoff evaluation.',
+    genderParameters: {
+      male: {
+        benchmarks: { elite: '> 5.80m', national: '> 5.20m', club: '> 4.40m' },
+      },
+      female: {
+        benchmarks: { elite: '> 5.20m', national: '> 4.65m', club: '> 3.90m' },
+      },
+      sub_junior_boys_u14: {
+        benchmarks: { elite: '> 5.25m', national: '> 4.70m', club: '> 4.00m' },
+      },
+      sub_junior_girls_u14: {
+        benchmarks: { elite: '> 4.85m', national: '> 4.30m', club: '> 3.65m' },
+      },
+    },
+  },
+  {
     id: 'evt-triple-jump',
     code: 'triple_jump',
     name: 'Triple Jump',
@@ -1586,6 +1612,162 @@ export const SEED_ATHLETICS_EVENTS: AthleticsEventDefinition[] = [
         implementWeightKg: 0.3,
         implementSpec: 'Kids Javelin (~300g) with 5m shortened approach (AFI NIDJAM U14 compulsory)',
         benchmarks: { elite: '> 36.00m', national: '> 29.50m', club: '> 21.50m' },
+      },
+    },
+  },
+  {
+    id: 'evt-javelin-5m',
+    code: 'javelin_5m',
+    name: 'Javelin 5m Approach',
+    category: 'throws',
+    eventGroup: 'throws',
+    unit: 'meters',
+    measurementDirection: 'higher_is_better',
+    isWindApplicable: false,
+    implementWeightKg: 0.8,
+    isCombinedEvent: false,
+    description: 'Short 5-meter approach javelin throw trial testing block position, shoulder/hip whip, and release velocity using category-specific implement weight.',
+    genderParameters: {
+      male: {
+        implementWeightKg: 0.8,
+        implementSpec: '800g Javelin, 5m approach',
+      },
+      female: {
+        implementWeightKg: 0.6,
+        implementSpec: '600g Javelin, 5m approach',
+      },
+      junior_men_u20: {
+        implementWeightKg: 0.8,
+        implementSpec: '800g Javelin (U20 Men), 5m approach',
+      },
+      junior_women_u20: {
+        implementWeightKg: 0.6,
+        implementSpec: '600g Javelin (U20 Women), 5m approach',
+      },
+      youth_boys_u18: {
+        implementWeightKg: 0.7,
+        implementSpec: '700g Javelin (U18 Boys), 5m approach',
+      },
+      youth_girls_u18: {
+        implementWeightKg: 0.5,
+        implementSpec: '500g Javelin (U18 Girls), 5m approach',
+      },
+      sub_junior_boys_u16: {
+        implementWeightKg: 0.6,
+        implementSpec: '600g Javelin (U16 Boys), 5m approach',
+      },
+      sub_junior_girls_u16: {
+        implementWeightKg: 0.5,
+        implementSpec: '500g Javelin (U16 Girls), 5m approach',
+      },
+      sub_junior_boys_u14: {
+        implementWeightKg: 0.3,
+        implementSpec: '300g Kids Javelin (U14 Boys), 5m approach',
+      },
+      sub_junior_girls_u14: {
+        implementWeightKg: 0.3,
+        implementSpec: '300g Kids Javelin (U14 Girls), 5m approach',
+      },
+    },
+  },
+  {
+    id: 'evt-javelin-10m',
+    code: 'javelin_10m',
+    name: 'Javelin 10m Approach',
+    category: 'throws',
+    eventGroup: 'throws',
+    unit: 'meters',
+    measurementDirection: 'higher_is_better',
+    isWindApplicable: false,
+    implementWeightKg: 0.8,
+    isCombinedEvent: false,
+    description: 'Medium 10-meter approach javelin throw trial assessing crossover rhythm, impulse stride, and blocking efficiency with age-appropriate implement weight.',
+    genderParameters: {
+      male: {
+        implementWeightKg: 0.8,
+        implementSpec: '800g Javelin, 10m approach',
+      },
+      female: {
+        implementWeightKg: 0.6,
+        implementSpec: '600g Javelin, 10m approach',
+      },
+      junior_men_u20: {
+        implementWeightKg: 0.8,
+        implementSpec: '800g Javelin (U20 Men), 10m approach',
+      },
+      junior_women_u20: {
+        implementWeightKg: 0.6,
+        implementSpec: '600g Javelin (U20 Women), 10m approach',
+      },
+      youth_boys_u18: {
+        implementWeightKg: 0.7,
+        implementSpec: '700g Javelin (U18 Boys), 10m approach',
+      },
+      youth_girls_u18: {
+        implementWeightKg: 0.5,
+        implementSpec: '500g Javelin (U18 Girls), 10m approach',
+      },
+      sub_junior_boys_u16: {
+        implementWeightKg: 0.6,
+        implementSpec: '600g Javelin (U16 Boys), 10m approach',
+      },
+      sub_junior_girls_u16: {
+        implementWeightKg: 0.5,
+        implementSpec: '500g Javelin (U16 Girls), 10m approach',
+      },
+      sub_junior_boys_u14: {
+        implementWeightKg: 0.3,
+        implementSpec: '300g Kids Javelin (U14 Boys), 10m approach',
+      },
+      sub_junior_girls_u14: {
+        implementWeightKg: 0.3,
+        implementSpec: '300g Kids Javelin (U14 Girls), 10m approach',
+      },
+    },
+  },
+  {
+    id: 'evt-kids-javelin-5m',
+    code: 'kids_javelin_5m',
+    name: 'Kids Javelin 5m Approach',
+    category: 'throws',
+    eventGroup: 'throws',
+    unit: 'meters',
+    measurementDirection: 'higher_is_better',
+    isWindApplicable: false,
+    implementWeightKg: 0.3,
+    isCombinedEvent: false,
+    description: 'Kids Javelin (~300g) thrown from a controlled 5-meter approach for developmental trials and U14/U16 grassroots screening.',
+    genderParameters: {
+      male: {
+        implementWeightKg: 0.3,
+        implementSpec: 'Kids Javelin (~300g), 5m approach',
+      },
+      female: {
+        implementWeightKg: 0.3,
+        implementSpec: 'Kids Javelin (~300g), 5m approach',
+      },
+    },
+  },
+  {
+    id: 'evt-kids-javelin-10m',
+    code: 'kids_javelin_10m',
+    name: 'Kids Javelin 10m Approach',
+    category: 'throws',
+    eventGroup: 'throws',
+    unit: 'meters',
+    measurementDirection: 'higher_is_better',
+    isWindApplicable: false,
+    implementWeightKg: 0.3,
+    isCombinedEvent: false,
+    description: 'Kids Javelin (~300g) thrown from an extended 10-meter approach to progress crossover mechanics before heavier implements.',
+    genderParameters: {
+      male: {
+        implementWeightKg: 0.3,
+        implementSpec: 'Kids Javelin (~300g), 10m approach',
+      },
+      female: {
+        implementWeightKg: 0.3,
+        implementSpec: 'Kids Javelin (~300g), 10m approach',
       },
     },
   },
