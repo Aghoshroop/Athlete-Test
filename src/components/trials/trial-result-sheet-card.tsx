@@ -226,7 +226,11 @@ export function TrialResultSheetCard({
                 </div>
 
                 <div className="text-right shrink-0">
-                  <div className="font-mono font-black text-base text-slate-950">
+                  <div
+                    className={`font-mono font-black text-base ${
+                      row.status === 'DQ' ? 'text-rose-700' : 'text-slate-950'
+                    }`}
+                  >
                     {row.bestMarkFormatted}
                   </div>
                   <div className="flex items-center justify-end gap-1.5 mt-0.5 text-[10px] font-bold text-slate-500">
@@ -355,7 +359,11 @@ export function TrialResultSheetCard({
                       {row.attemptsFormatted?.[idx] ?? '—'}
                     </td>
                   ))}
-                  <td className="py-2.5 px-3 text-right font-mono font-black text-slate-950 text-sm">
+                  <td
+                    className={`py-2.5 px-3 text-right font-mono font-black text-sm ${
+                      row.status === 'DQ' ? 'text-rose-700' : 'text-slate-950'
+                    }`}
+                  >
                     {row.bestMarkFormatted}
                   </td>
                   {sheet.isWindApplicable && (

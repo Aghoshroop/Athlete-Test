@@ -75,29 +75,35 @@ export function formatTrialMark(
   unit: AthleticsEventDefinition['unit'],
   status: TrialPerformanceStatus = 'OK'
 ): string {
-  if (status !== 'OK') return status;
-  if (mark === undefined || !Number.isFinite(mark) || mark <= 0) return '—';
+  const hasMark = mark !== undefined && Number.isFinite(mark) && mark > 0;
+  let formattedMark = '';
 
-  if (unit === 'points') {
-    return `${Math.round(mark)} pts`;
+  if (hasMark && mark !== undefined) {
+    if (unit === 'points') {
+      formattedMark = `${Math.round(mark)} pts`;
+    } else if (unit === 'meters') {
+      formattedMark = `${mark.toFixed(2)}m`;
+    } else if (mark < 60) {
+      formattedMark = `${mark.toFixed(2)}s`;
+    } else {
+      const totalSeconds = mark;
+      const hours = Math.floor(totalSeconds / 3600);
+      const remAfterHours = totalSeconds - hours * 3600;
+      const minutes = Math.floor(remAfterHours / 60);
+      const seconds = remAfterHours - minutes * 60;
+      const secStr = seconds.toFixed(2).padStart(5, '0');
+      formattedMark =
+        hours > 0
+          ? `${hours}:${String(minutes).padStart(2, '0')}:${secStr}`
+          : `${minutes}:${secStr}`;
+    }
   }
-  if (unit === 'meters') {
-    return `${mark.toFixed(2)}m`;
+
+  if (status !== 'OK') {
+    return status === 'DQ' && formattedMark ? `DQ (${formattedMark})` : status;
   }
-  // seconds
-  if (mark < 60) {
-    return `${mark.toFixed(2)}s`;
-  }
-  const totalSeconds = mark;
-  const hours = Math.floor(totalSeconds / 3600);
-  const remAfterHours = totalSeconds - hours * 3600;
-  const minutes = Math.floor(remAfterHours / 60);
-  const seconds = remAfterHours - minutes * 60;
-  const secStr = seconds.toFixed(2).padStart(5, '0');
-  if (hours > 0) {
-    return `${hours}:${String(minutes).padStart(2, '0')}:${secStr}`;
-  }
-  return `${minutes}:${secStr}`;
+
+  return formattedMark || '—';
 }
 
 /**
@@ -146,7 +152,7 @@ export function deriveBestFromEntry(
   bestMark?: number;
   sortedAttempts: number[];
 } {
-  if (!entry || entry.status !== 'OK') {
+  if (!entry || (entry.status !== 'OK' && entry.status !== 'DQ')) {
     return { bestMark: undefined, sortedAttempts: [] };
   }
   const validAttempts = extractValidAttempts(entry.attempts);

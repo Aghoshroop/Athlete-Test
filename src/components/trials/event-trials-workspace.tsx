@@ -869,7 +869,7 @@ export function EventTrialsWorkspace({
       eventId: sheet.eventId,
       competitionCategory: sheet.competitionCategory,
       attempts: nextAttempts,
-      rawMark: nextStatus === 'OK' ? nextRaw : existing?.rawMark,
+      rawMark: nextRaw,
       timingMethod: patch.timingMethod ?? existing?.timingMethod ?? 'FAT',
       windMps: patch.windMps !== undefined ? patch.windMps : existing?.windMps,
       status: nextStatus,
@@ -2328,6 +2328,10 @@ export function EventTrialsWorkspace({
                           )
                         : undefined;
 
+                    const canEditMark = row.status === 'OK' || row.status === 'DQ';
+                    const preservedActiveStatus: TrialPerformanceStatus =
+                      row.status === 'DQ' ? 'DQ' : 'OK';
+
                     const commitSingleMark = (rawStr: string) => {
                       const trimmed = rawStr.trim();
                       setDraftMarks((prev) => {
@@ -2351,7 +2355,7 @@ export function EventTrialsWorkspace({
                         commitPerformanceUpdate(resolvedScoreSheet, row, {
                           attempts: [],
                           rawMark: parsed,
-                          status: 'OK',
+                          status: preservedActiveStatus,
                         });
                       }
                     };
@@ -2383,7 +2387,7 @@ export function EventTrialsWorkspace({
 
                       commitPerformanceUpdate(resolvedScoreSheet, row, {
                         attempts: nextArr,
-                        status: 'OK',
+                        status: preservedActiveStatus,
                       });
                     };
 
@@ -2416,7 +2420,7 @@ export function EventTrialsWorkspace({
                       });
                       commitPerformanceUpdate(resolvedScoreSheet, row, {
                         attempts: nextArr,
-                        status: 'OK',
+                        status: preservedActiveStatus,
                       });
                     };
 
@@ -2432,12 +2436,12 @@ export function EventTrialsWorkspace({
                               ? remaining
                               : undefined,
                           clearMark: !(typeof remaining === 'number' && Number.isFinite(remaining)),
-                          status: 'OK',
+                          status: preservedActiveStatus,
                         });
                       } else {
                         commitPerformanceUpdate(resolvedScoreSheet, row, {
                           attempts: trimmedArr,
-                          status: 'OK',
+                          status: preservedActiveStatus,
                         });
                       }
                     };
@@ -2513,7 +2517,12 @@ export function EventTrialsWorkspace({
                                 Saved &amp; Ranked ✓
                               </span>
                             )}
-                            {hasMultipleAttempts && row.bestMark !== undefined && (
+                            {row.status === 'DQ' && row.bestMark !== undefined && (
+                              <span className="px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-500/40 text-rose-300 font-mono font-black text-[11px]">
+                                DQ ({formatTrialMark(row.bestMark, resolvedScoreSheet.unit, 'OK')})
+                              </span>
+                            )}
+                            {hasMultipleAttempts && row.status === 'OK' && row.bestMark !== undefined && (
                               <span className="px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-400/40 text-amber-300 font-mono font-black text-[11px]">
                                 Best: {row.bestMarkFormatted}
                               </span>
@@ -2525,7 +2534,7 @@ export function EventTrialsWorkspace({
                             )}
                             <button
                               type="button"
-                              disabled={row.status !== 'OK'}
+                              disabled={!canEditMark}
                               onClick={handleAddAttemptForAthlete}
                               className="inline-flex items-center gap-1 px-2.5 min-h-[34px] sm:min-h-0 sm:py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-300 text-[11px] font-black cursor-pointer active:scale-95 disabled:opacity-40"
                             >
@@ -2579,7 +2588,7 @@ export function EventTrialsWorkspace({
                                       <input
                                         type="text"
                                         inputMode="decimal"
-                                        disabled={row.status !== 'OK'}
+                                        disabled={!canEditMark}
                                         value={slotValStr}
                                         onChange={(e) =>
                                           setDraftMarks((p) => ({
@@ -2610,7 +2619,7 @@ export function EventTrialsWorkspace({
                                       />
                                       <button
                                         type="button"
-                                        disabled={row.status !== 'OK'}
+                                        disabled={!canEditMark}
                                         onClick={() => commitAttemptSlot(idx, slotValStr)}
                                         aria-label={`Save Attempt ${idx + 1} for ${row.athlete.fullName}`}
                                         className="sm:hidden px-2.5 min-h-[44px] rounded-xl bg-emerald-500 text-slate-950 font-black flex items-center justify-center shrink-0 cursor-pointer active:scale-95 disabled:opacity-40"
@@ -2626,16 +2635,20 @@ export function EventTrialsWorkspace({
                             <div className="col-span-2 sm:col-span-4">
                               <label className={`block text-[10px] font-bold mb-0.5 ${mutedTextCls}`}>
                                 {resolvedScoreSheet.unit === 'seconds'
-                                  ? 'Time (sec or MM:SS.xx)'
+                                  ? row.status === 'DQ'
+                                    ? 'Time Recorded (DQ)'
+                                    : 'Time (sec or MM:SS.xx)'
                                   : isField
-                                  ? 'Best Mark (m)'
+                                  ? row.status === 'DQ'
+                                    ? 'Mark Recorded (DQ)'
+                                    : 'Best Mark (m)'
                                   : 'Total Points'}
                               </label>
                               <div className="flex items-stretch gap-1.5">
                                 <input
                                   type="text"
                                   inputMode="decimal"
-                                  disabled={row.status !== 'OK'}
+                                  disabled={!canEditMark}
                                   value={displayMarkVal}
                                   onChange={(e) =>
                                     setDraftMarks((p) => ({
@@ -2660,7 +2673,7 @@ export function EventTrialsWorkspace({
                                 />
                                 <button
                                   type="button"
-                                  disabled={row.status !== 'OK'}
+                                  disabled={!canEditMark}
                                   onClick={() => commitSingleMark(displayMarkVal)}
                                   aria-label={`Save mark for ${row.athlete.fullName}`}
                                   className="sm:hidden px-3.5 min-h-[46px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 disabled:opacity-40"
