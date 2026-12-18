@@ -439,10 +439,10 @@ export function EventTrialsWorkspace({
   const [rosterEventFilter, setRosterEventFilter] = useState<string>('all');
   const [rosterSexTab, setRosterSexTab] = useState<'all' | 'male' | 'female'>('all');
 
-  // --- Mobile-first ergonomics state ---
+  // --- Mobile & Multi-Attempt Ergonomics State ---
   const [showMobileMeetActions, setShowMobileMeetActions] = useState(false);
   const [mobileRegPanel, setMobileRegPanel] = useState<'form' | 'roster'>('form');
-  const [showFieldAttemptsInScore, setShowFieldAttemptsInScore] = useState(false);
+  const [sheetExtraSlots, setSheetExtraSlots] = useState<Record<string, number>>({});
   const [savedFlashKey, setSavedFlashKey] = useState<string | null>(null);
 
   // --- Score Entry State ---
@@ -454,9 +454,7 @@ export function EventTrialsWorkspace({
       string,
       {
         mark?: string;
-        a1?: string;
-        a2?: string;
-        a3?: string;
+        attempts?: Record<number, string>;
         wind?: string;
       }
     >
@@ -2199,19 +2197,39 @@ export function EventTrialsWorkspace({
                   </div>
 
                   <div className="grid grid-cols-2 sm:flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                    {resolvedScoreSheet.unit === 'meters' && (
-                      <button
-                        type="button"
-                        onClick={() => setShowFieldAttemptsInScore((v) => !v)}
-                        className={`col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
-                          showFieldAttemptsInScore
-                            ? 'bg-sky-500/20 border-sky-400 text-sky-300'
-                            : 'border-slate-700 hover:border-sky-400 text-slate-300'
-                        }`}
-                      >
-                        {showFieldAttemptsInScore ? 'Using 3 Attempts (A1-A3)' : '+ Enter 3 Attempts (A1-A3)'}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const key = resolvedScoreSheet.sheetKey;
+                        const maxExisting = Math.max(
+                          sheetExtraSlots[key] ?? 0,
+                          ...resolvedScoreSheet.rows.map(
+                            (r) => r.entry?.attempts?.length ?? 0
+                          )
+                        );
+                        const nextCount =
+                          maxExisting === 0
+                            ? resolvedScoreSheet.unit === 'meters'
+                              ? 3
+                              : 2
+                            : maxExisting + 1;
+                        setSheetExtraSlots((prev) => ({ ...prev, [key]: nextCount }));
+                      }}
+                      className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl border border-sky-400/50 bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-xs font-black cursor-pointer active:scale-95"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      {(() => {
+                        const maxSlots = Math.max(
+                          sheetExtraSlots[resolvedScoreSheet.sheetKey] ?? 0,
+                          ...resolvedScoreSheet.rows.map(
+                            (r) => r.entry?.attempts?.length ?? 0
+                          )
+                        );
+                        return maxSlots === 0
+                          ? 'Enable Multi-Attempts'
+                          : `Add Round A${maxSlots + 1} (All)`;
+                      })()}
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -2246,8 +2264,9 @@ export function EventTrialsWorkspace({
                   Enter marks below ({resolvedScoreSheet.unit === 'seconds'
                     ? 'e.g. 11.24 or 1:54.30 — lower ranks #1'
                     : resolvedScoreSheet.unit === 'meters'
-                    ? 'meters (direct best or up to 3 attempts — higher ranks #1, ties broken by 2nd best)'
-                    : 'total cumulative points — higher ranks #1'}). Rows save and rank automatically on blur or Enter!
+                    ? 'meters — higher ranks #1, ties broken by 2nd best'
+                    : 'total cumulative points — higher ranks #1'}). Use{' '}
+                  <strong>+ Attempt</strong> on any athlete (or <strong>Enable Multi-Attempts</strong> above) to add unlimited extra attempts on any event.
                 </p>
 
                 <div className="space-y-2.5">
@@ -2256,6 +2275,24 @@ export function EventTrialsWorkspace({
                     const draftKey = `${row.athlete.id}::${resolvedScoreSheet.eventId}`;
                     const draft = draftMarks[draftKey] || {};
                     const isField = resolvedScoreSheet.unit === 'meters';
+                    const sheetMinSlots = sheetExtraSlots[resolvedScoreSheet.sheetKey] ?? 0;
+                    const existingAttempts = row.entry?.attempts ?? [];
+                    const slotCount = Math.max(sheetMinSlots, existingAttempts.length);
+                    const hasMultipleAttempts = slotCount >= 2;
+
+                    // Preserve first rawMark as Attempt 1 visually if multi-attempt sheet expanded
+                    const resolvedAttemptsBase: Array<number | null> = Array.from(
+                      { length: slotCount },
+                      (_, idx) => {
+                        if (idx < existingAttempts.length) {
+                          return existingAttempts[idx] ?? null;
+                        }
+                        if (idx === 0 && existingAttempts.length === 0 && row.entry?.rawMark) {
+                          return row.entry.rawMark;
+                        }
+                        return null;
+                      }
+                    );
 
                     const savedMarkString =
                       row.bestMark !== undefined && row.bestMark > 0
@@ -2273,25 +2310,6 @@ export function EventTrialsWorkspace({
                         ? draft.wind
                         : row.entry?.windMps !== undefined
                         ? String(row.entry.windMps)
-                        : '';
-
-                    const a1Val =
-                      draft.a1 !== undefined
-                        ? draft.a1
-                        : row.entry?.attempts?.[0] != null
-                        ? String(row.entry.attempts[0])
-                        : '';
-                    const a2Val =
-                      draft.a2 !== undefined
-                        ? draft.a2
-                        : row.entry?.attempts?.[1] != null
-                        ? String(row.entry.attempts[1])
-                        : '';
-                    const a3Val =
-                      draft.a3 !== undefined
-                        ? draft.a3
-                        : row.entry?.attempts?.[2] != null
-                        ? String(row.entry.attempts[2])
                         : '';
 
                     // Live preview WA points even from unsaved draft if valid
@@ -2322,42 +2340,41 @@ export function EventTrialsWorkspace({
                         return next;
                       });
                       if (!trimmed) {
-                        commitPerformanceUpdate(resolvedScoreSheet, row, { clearMark: true });
+                        commitPerformanceUpdate(resolvedScoreSheet, row, {
+                          attempts: [],
+                          clearMark: true,
+                        });
                         return;
                       }
                       const parsed = parseTrialMarkInput(trimmed, resolvedScoreSheet.unit);
                       if (parsed !== undefined) {
                         commitPerformanceUpdate(resolvedScoreSheet, row, {
+                          attempts: [],
                           rawMark: parsed,
                           status: 'OK',
                         });
                       }
                     };
 
-                    const commitFieldAttempts = (idx: 0 | 1 | 2, valStr: string) => {
-                      const existingAtt = row.entry?.attempts ?? [null, null, null];
-                      const nextArr: Array<number | null> = [
-                        draft.a1 !== undefined
-                          ? parseTrialMarkInput(draft.a1, 'meters') ?? null
-                          : existingAtt[0] ?? null,
-                        draft.a2 !== undefined
-                          ? parseTrialMarkInput(draft.a2, 'meters') ?? null
-                          : existingAtt[1] ?? null,
-                        draft.a3 !== undefined
-                          ? parseTrialMarkInput(draft.a3, 'meters') ?? null
-                          : existingAtt[2] ?? null,
-                      ];
-                      nextArr[idx] = valStr.trim()
-                        ? parseTrialMarkInput(valStr, 'meters') ?? null
+                    const commitAttemptSlot = (slotIdx: number, valStr: string) => {
+                      const nextArr = [...resolvedAttemptsBase];
+                      for (let i = 0; i < nextArr.length; i++) {
+                        const slotDraft = draft.attempts?.[i];
+                        if (slotDraft !== undefined && i !== slotIdx) {
+                          nextArr[i] = slotDraft.trim()
+                            ? parseTrialMarkInput(slotDraft, resolvedScoreSheet.unit) ?? null
+                            : null;
+                        }
+                      }
+                      nextArr[slotIdx] = valStr.trim()
+                        ? parseTrialMarkInput(valStr, resolvedScoreSheet.unit) ?? null
                         : null;
 
                       setDraftMarks((prev) => {
                         const next = { ...prev };
                         if (next[draftKey]) {
                           const rest = { ...next[draftKey] };
-                          delete rest.a1;
-                          delete rest.a2;
-                          delete rest.a3;
+                          delete rest.attempts;
                           delete rest.mark;
                           next[draftKey] = rest;
                         }
@@ -2368,6 +2385,61 @@ export function EventTrialsWorkspace({
                         attempts: nextArr,
                         status: 'OK',
                       });
+                    };
+
+                    const handleAddAttemptForAthlete = () => {
+                      const nextLen = Math.max(2, slotCount + 1);
+                      const nextArr = Array.from({ length: nextLen }, (_, idx) => {
+                        const slotDraft = draft.attempts?.[idx];
+                        if (slotDraft !== undefined) {
+                          return slotDraft.trim()
+                            ? parseTrialMarkInput(slotDraft, resolvedScoreSheet.unit) ?? null
+                            : null;
+                        }
+                        if (idx < resolvedAttemptsBase.length) {
+                          return resolvedAttemptsBase[idx];
+                        }
+                        if (idx === 0 && existingAttempts.length === 0 && row.entry?.rawMark) {
+                          return row.entry.rawMark;
+                        }
+                        return null;
+                      });
+                      setDraftMarks((prev) => {
+                        const next = { ...prev };
+                        if (next[draftKey]) {
+                          const rest = { ...next[draftKey] };
+                          delete rest.attempts;
+                          delete rest.mark;
+                          next[draftKey] = rest;
+                        }
+                        return next;
+                      });
+                      commitPerformanceUpdate(resolvedScoreSheet, row, {
+                        attempts: nextArr,
+                        status: 'OK',
+                      });
+                    };
+
+                    const handleRemoveLastAttempt = () => {
+                      if (slotCount <= 1) return;
+                      const trimmedArr = resolvedAttemptsBase.slice(0, slotCount - 1);
+                      if (trimmedArr.length <= 1) {
+                        const remaining = trimmedArr[0];
+                        commitPerformanceUpdate(resolvedScoreSheet, row, {
+                          attempts: [],
+                          rawMark:
+                            typeof remaining === 'number' && Number.isFinite(remaining)
+                              ? remaining
+                              : undefined,
+                          clearMark: !(typeof remaining === 'number' && Number.isFinite(remaining)),
+                          status: 'OK',
+                        });
+                      } else {
+                        commitPerformanceUpdate(resolvedScoreSheet, row, {
+                          attempts: trimmedArr,
+                          status: 'OK',
+                        });
+                      }
                     };
 
                     const commitWind = (wStr: string) => {
@@ -2387,10 +2459,6 @@ export function EventTrialsWorkspace({
                     };
 
                     const isFlashed = savedFlashKey === draftKey;
-                    const rowHasAttempts =
-                      isField &&
-                      (showFieldAttemptsInScore ||
-                        Boolean(row.entry?.attempts?.some((a) => a != null && a > 0)));
 
                     return (
                       <div
@@ -2439,10 +2507,15 @@ export function EventTrialsWorkspace({
                             )}
                           </div>
 
-                          <div className="flex items-center gap-2 text-xs">
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs">
                             {isFlashed && (
                               <span className="px-2 py-0.5 rounded-md bg-emerald-500 text-slate-950 font-black text-[11px]">
                                 Saved &amp; Ranked ✓
+                              </span>
+                            )}
+                            {hasMultipleAttempts && row.bestMark !== undefined && (
+                              <span className="px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-400/40 text-amber-300 font-mono font-black text-[11px]">
+                                Best: {row.bestMarkFormatted}
                               </span>
                             )}
                             {previewEval && previewEval.waPoints > 0 && (
@@ -2450,137 +2523,154 @@ export function EventTrialsWorkspace({
                                 {previewEval.waPoints} pts
                               </span>
                             )}
+                            <button
+                              type="button"
+                              disabled={row.status !== 'OK'}
+                              onClick={handleAddAttemptForAthlete}
+                              className="inline-flex items-center gap-1 px-2.5 min-h-[34px] sm:min-h-0 sm:py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-300 text-[11px] font-black cursor-pointer active:scale-95 disabled:opacity-40"
+                            >
+                              <Plus className="w-3 h-3" />
+                              {hasMultipleAttempts ? `Add A${slotCount + 1}` : '+ Attempt'}
+                            </button>
                           </div>
                         </div>
 
                         <div className="grid grid-cols-2 sm:grid-cols-12 gap-2.5 sm:gap-2 items-end">
-                          {rowHasAttempts && (
+                          {hasMultipleAttempts ? (
                             <>
-                              <div className="col-span-1 sm:col-span-2">
-                                <label className={`block text-[10px] font-bold mb-0.5 ${mutedTextCls}`}>
-                                  Attempt 1 (m)
-                                </label>
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
-                                  disabled={row.status !== 'OK'}
-                                  value={a1Val}
-                                  onChange={(e) =>
-                                    setDraftMarks((p) => ({
-                                      ...p,
-                                      [draftKey]: { ...p[draftKey], a1: e.target.value },
-                                    }))
-                                  }
-                                  onBlur={(e) => commitFieldAttempts(0, e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.currentTarget.blur();
-                                    }
-                                  }}
-                                  placeholder="m"
-                                  className={`w-full px-2.5 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-mono font-bold ${inputCls} disabled:opacity-40`}
-                                />
-                              </div>
-                              <div className="col-span-1 sm:col-span-2">
-                                <label className={`block text-[10px] font-bold mb-0.5 ${mutedTextCls}`}>
-                                  Attempt 2 (m)
-                                </label>
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
-                                  disabled={row.status !== 'OK'}
-                                  value={a2Val}
-                                  onChange={(e) =>
-                                    setDraftMarks((p) => ({
-                                      ...p,
-                                      [draftKey]: { ...p[draftKey], a2: e.target.value },
-                                    }))
-                                  }
-                                  onBlur={(e) => commitFieldAttempts(1, e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.currentTarget.blur();
-                                    }
-                                  }}
-                                  placeholder="m"
-                                  className={`w-full px-2.5 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-mono font-bold ${inputCls} disabled:opacity-40`}
-                                />
-                              </div>
-                              <div className="col-span-2 sm:col-span-2">
-                                <label className={`block text-[10px] font-bold mb-0.5 ${mutedTextCls}`}>
-                                  Attempt 3 (m)
-                                </label>
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
-                                  disabled={row.status !== 'OK'}
-                                  value={a3Val}
-                                  onChange={(e) =>
-                                    setDraftMarks((p) => ({
-                                      ...p,
-                                      [draftKey]: { ...p[draftKey], a3: e.target.value },
-                                    }))
-                                  }
-                                  onBlur={(e) => commitFieldAttempts(2, e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.currentTarget.blur();
-                                    }
-                                  }}
-                                  placeholder="m"
-                                  className={`w-full px-2.5 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-mono font-bold ${inputCls} disabled:opacity-40`}
-                                />
-                              </div>
-                            </>
-                          )}
+                              {resolvedAttemptsBase.map((attVal, idx) => {
+                                const slotDraftStr = draft.attempts?.[idx];
+                                const slotValStr =
+                                  slotDraftStr !== undefined
+                                    ? slotDraftStr
+                                    : attVal != null
+                                    ? resolvedScoreSheet.unit === 'points'
+                                      ? String(Math.round(attVal))
+                                      : resolvedScoreSheet.unit === 'seconds' && attVal >= 60
+                                      ? formatTrialMark(attVal, 'seconds', 'OK')
+                                      : String(attVal)
+                                    : '';
 
-                          <div className={rowHasAttempts ? 'col-span-2 sm:col-span-3' : 'col-span-2 sm:col-span-4'}>
-                            <label className={`block text-[10px] font-bold mb-0.5 ${mutedTextCls}`}>
-                              {resolvedScoreSheet.unit === 'seconds'
-                                ? 'Time (sec or MM:SS.xx)'
-                                : isField
-                                ? 'Best Mark (m)'
-                                : 'Total Points'}
-                            </label>
-                            <div className="flex items-stretch gap-1.5">
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                disabled={row.status !== 'OK'}
-                                value={displayMarkVal}
-                                onChange={(e) =>
-                                  setDraftMarks((p) => ({
-                                    ...p,
-                                    [draftKey]: { ...p[draftKey], mark: e.target.value },
-                                  }))
-                                }
-                                onBlur={(e) => commitSingleMark(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.currentTarget.blur();
+                                return (
+                                  <div key={`att-slot-${idx}`} className="col-span-1 sm:col-span-3">
+                                    <div className="flex items-center justify-between mb-0.5">
+                                      <label className={`text-[10px] font-bold ${mutedTextCls}`}>
+                                        Attempt {idx + 1} (
+                                        {resolvedScoreSheet.unit === 'seconds'
+                                          ? 's'
+                                          : isField
+                                          ? 'm'
+                                          : 'pts'}
+                                        )
+                                      </label>
+                                      {idx === slotCount - 1 && slotCount > sheetMinSlots && (
+                                        <button
+                                          type="button"
+                                          onClick={handleRemoveLastAttempt}
+                                          title="Remove this attempt slot"
+                                          aria-label={`Remove Attempt ${idx + 1}`}
+                                          className="text-rose-400 hover:text-rose-300 text-[10px] font-bold px-1 cursor-pointer"
+                                        >
+                                          &times;
+                                        </button>
+                                      )}
+                                    </div>
+                                    <div className="flex items-stretch gap-1">
+                                      <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        disabled={row.status !== 'OK'}
+                                        value={slotValStr}
+                                        onChange={(e) =>
+                                          setDraftMarks((p) => ({
+                                            ...p,
+                                            [draftKey]: {
+                                              ...p[draftKey],
+                                              attempts: {
+                                                ...(p[draftKey]?.attempts || {}),
+                                                [idx]: e.target.value,
+                                              },
+                                            },
+                                          }))
+                                        }
+                                        onBlur={(e) => commitAttemptSlot(idx, e.target.value)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            e.currentTarget.blur();
+                                          }
+                                        }}
+                                        placeholder={
+                                          resolvedScoreSheet.unit === 'seconds'
+                                            ? 'sec'
+                                            : isField
+                                            ? 'm'
+                                            : 'pts'
+                                        }
+                                        className={`flex-1 min-w-0 px-2.5 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-mono font-bold ${inputCls} disabled:opacity-40`}
+                                      />
+                                      <button
+                                        type="button"
+                                        disabled={row.status !== 'OK'}
+                                        onClick={() => commitAttemptSlot(idx, slotValStr)}
+                                        aria-label={`Save Attempt ${idx + 1} for ${row.athlete.fullName}`}
+                                        className="sm:hidden px-2.5 min-h-[44px] rounded-xl bg-emerald-500 text-slate-950 font-black flex items-center justify-center shrink-0 cursor-pointer active:scale-95 disabled:opacity-40"
+                                      >
+                                        <Check className="w-4 h-4" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </>
+                          ) : (
+                            <div className="col-span-2 sm:col-span-4">
+                              <label className={`block text-[10px] font-bold mb-0.5 ${mutedTextCls}`}>
+                                {resolvedScoreSheet.unit === 'seconds'
+                                  ? 'Time (sec or MM:SS.xx)'
+                                  : isField
+                                  ? 'Best Mark (m)'
+                                  : 'Total Points'}
+                              </label>
+                              <div className="flex items-stretch gap-1.5">
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  disabled={row.status !== 'OK'}
+                                  value={displayMarkVal}
+                                  onChange={(e) =>
+                                    setDraftMarks((p) => ({
+                                      ...p,
+                                      [draftKey]: { ...p[draftKey], mark: e.target.value },
+                                    }))
                                   }
-                                }}
-                                placeholder={
-                                  resolvedScoreSheet.unit === 'seconds'
-                                    ? 'e.g. 11.12'
-                                    : isField
-                                    ? 'e.g. 6.45'
-                                    : 'e.g. 1450'
-                                }
-                                className={`flex-1 min-w-0 px-3 min-h-[46px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-mono font-black ${inputCls} disabled:opacity-40`}
-                              />
-                              <button
-                                type="button"
-                                disabled={row.status !== 'OK'}
-                                onClick={() => commitSingleMark(displayMarkVal)}
-                                aria-label={`Save mark for ${row.athlete.fullName}`}
-                                className="sm:hidden px-3.5 min-h-[46px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 disabled:opacity-40"
-                              >
-                                <Check className="w-4 h-4" />
-                                Save
-                              </button>
+                                  onBlur={(e) => commitSingleMark(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.currentTarget.blur();
+                                    }
+                                  }}
+                                  placeholder={
+                                    resolvedScoreSheet.unit === 'seconds'
+                                      ? 'e.g. 11.12'
+                                      : isField
+                                      ? 'e.g. 6.45'
+                                      : 'e.g. 1450'
+                                  }
+                                  className={`flex-1 min-w-0 px-3 min-h-[46px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-mono font-black ${inputCls} disabled:opacity-40`}
+                                />
+                                <button
+                                  type="button"
+                                  disabled={row.status !== 'OK'}
+                                  onClick={() => commitSingleMark(displayMarkVal)}
+                                  aria-label={`Save mark for ${row.athlete.fullName}`}
+                                  className="sm:hidden px-3.5 min-h-[46px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 disabled:opacity-40"
+                                >
+                                  <Check className="w-4 h-4" />
+                                  Save
+                                </button>
+                              </div>
                             </div>
-                          </div>
+                          )}
 
                           {resolvedScoreSheet.isWindApplicable && (
                             <div className="col-span-1 sm:col-span-2">

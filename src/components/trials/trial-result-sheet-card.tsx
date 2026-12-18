@@ -31,9 +31,11 @@ export function TrialResultSheetCard({
     ? 'bg-rose-50 border-rose-200 text-rose-800'
     : 'bg-indigo-50 border-indigo-200 text-indigo-900';
   const sectionLabel = isFemale ? 'GIRLS / WOMEN SECTION' : 'BOYS / MEN SECTION';
-  const showAttempts =
-    sheet.unit === 'meters' &&
-    sheet.rows.some((r) => r.attemptsFormatted && r.attemptsFormatted.length > 0);
+  const maxAttempts = Math.max(
+    0,
+    ...sheet.rows.map((r) => r.attemptsFormatted?.length ?? 0)
+  );
+  const showAttempts = maxAttempts > 0;
   const showBib = sheet.rows.some((r) => Boolean(r.athlete.bibNumber?.trim()));
   const hasWaScoring = sheet.rows.some((r) => (r.waPoints ?? 0) > 0);
 
@@ -212,7 +214,7 @@ export function TrialResultSheetCard({
                     )}
                     {showAttempts && row.attemptsFormatted && row.attemptsFormatted.length > 0 && (
                       <div className="text-[10px] font-mono text-slate-500 mt-1">
-                        Att: {row.attemptsFormatted.slice(0, 3).join(' | ')}
+                        Att: {row.attemptsFormatted.join(' | ')}
                       </div>
                     )}
                     {row.rank !== null && row.categoryTier && (
@@ -267,13 +269,14 @@ export function TrialResultSheetCard({
               )}
               <th className="py-2.5 px-3 font-black uppercase tracking-wider">Athlete Name</th>
               <th className="py-2.5 px-3 font-black uppercase tracking-wider">Club / Squad</th>
-              {showAttempts && (
-                <>
-                  <th className="py-2.5 px-2 font-bold uppercase tracking-wider text-center">A1</th>
-                  <th className="py-2.5 px-2 font-bold uppercase tracking-wider text-center">A2</th>
-                  <th className="py-2.5 px-2 font-bold uppercase tracking-wider text-center">A3</th>
-                </>
-              )}
+              {Array.from({ length: maxAttempts }, (_, idx) => (
+                <th
+                  key={`h-att-${idx}`}
+                  className="py-2.5 px-2 font-bold uppercase tracking-wider text-center"
+                >
+                  A{idx + 1}
+                </th>
+              ))}
               <th className="py-2.5 px-3 font-black uppercase tracking-wider text-right">
                 {sheet.unit === 'seconds'
                   ? 'Time'
@@ -347,19 +350,11 @@ export function TrialResultSheetCard({
                   <td className="py-2.5 px-3 text-slate-600 font-medium">
                     {row.athlete.clubOrSquad || '—'}
                   </td>
-                  {showAttempts && (
-                    <>
-                      <td className="py-2.5 px-2 text-center font-mono text-slate-600">
-                        {row.attemptsFormatted?.[0] ?? '—'}
-                      </td>
-                      <td className="py-2.5 px-2 text-center font-mono text-slate-600">
-                        {row.attemptsFormatted?.[1] ?? '—'}
-                      </td>
-                      <td className="py-2.5 px-2 text-center font-mono text-slate-600">
-                        {row.attemptsFormatted?.[2] ?? '—'}
-                      </td>
-                    </>
-                  )}
+                  {Array.from({ length: maxAttempts }, (_, idx) => (
+                    <td key={`c-att-${idx}`} className="py-2.5 px-2 text-center font-mono text-slate-600">
+                      {row.attemptsFormatted?.[idx] ?? '—'}
+                    </td>
+                  ))}
                   <td className="py-2.5 px-3 text-right font-mono font-black text-slate-950 text-sm">
                     {row.bestMarkFormatted}
                   </td>

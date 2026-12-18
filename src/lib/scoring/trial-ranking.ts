@@ -144,10 +144,10 @@ export function deriveBestFromEntry(
   measurementDirection: AthleticsEventDefinition['measurementDirection']
 ): {
   bestMark?: number;
-  sortedAttemptsDesc: number[];
+  sortedAttempts: number[];
 } {
   if (!entry || entry.status !== 'OK') {
-    return { bestMark: undefined, sortedAttemptsDesc: [] };
+    return { bestMark: undefined, sortedAttempts: [] };
   }
   const validAttempts = extractValidAttempts(entry.attempts);
   if (validAttempts.length > 0) {
@@ -156,16 +156,38 @@ export function deriveBestFromEntry(
     );
     return {
       bestMark: sorted[0],
-      sortedAttemptsDesc: sorted,
+      sortedAttempts: sorted,
     };
   }
   if (typeof entry.rawMark === 'number' && Number.isFinite(entry.rawMark) && entry.rawMark > 0) {
     return {
       bestMark: entry.rawMark,
-      sortedAttemptsDesc: [entry.rawMark],
+      sortedAttempts: [entry.rawMark],
     };
   }
-  return { bestMark: undefined, sortedAttemptsDesc: [] };
+  return { bestMark: undefined, sortedAttempts: [] };
+}
+
+function compareSortedAttemptTieBreak(aSorted: number[], bSorted: number[]): number {
+  const maxLen = Math.max(aSorted.length, bSorted.length);
+  for (let i = 1; i < maxLen; i++) {
+    const valA = aSorted[i] ?? -1;
+    const valB = bSorted[i] ?? -1;
+    if (Math.abs(valA - valB) > 1e-6) {
+      return valB - valA;
+    }
+  }
+  return 0;
+}
+
+function areSortedAttemptsEqual(aSorted: number[], bSorted: number[]): boolean {
+  const maxLen = Math.max(aSorted.length, bSorted.length);
+  for (let i = 1; i < maxLen; i++) {
+    const valA = aSorted[i] ?? -1;
+    const valB = bSorted[i] ?? -1;
+    if (Math.abs(valA - valB) > 1e-6) return false;
+  }
+  return true;
 }
 
 const NON_FINISH_ORDER: Record<TrialPerformanceStatus, number> = {
@@ -216,7 +238,7 @@ export function rankTrialSheetEntries(
   const candidates: SortCandidate[] = athletesInEvent.map((athlete) => {
     const entry = performanceByAthleteId.get(athlete.id);
     const status: TrialPerformanceStatus = entry?.status ?? 'OK';
-    const { bestMark, sortedAttemptsDesc } = deriveBestFromEntry(entry, dir);
+    const { bestMark, sortedAttempts } = deriveBestFromEntry(entry, dir);
     const hasLegalMark = status === 'OK' && bestMark !== undefined && bestMark > 0;
 
     let evalResult: ReturnType<typeof evaluateCategoryPerformance> | undefined;
@@ -236,9 +258,9 @@ export function rankTrialSheetEntries(
       status,
       hasLegalMark,
       bestMark,
-      sortedAttempts: sortedAttemptsDesc,
-      secondBest: sortedAttemptsDesc[1],
-      thirdBest: sortedAttemptsDesc[2],
+      sortedAttempts,
+      secondBest: sortedAttempts[1],
+      thirdBest: sortedAttempts[2],
       evalResult,
     };
   });
@@ -264,15 +286,10 @@ export function rankTrialSheetEntries(
         return dir === 'lower_is_better' ? markA - markB : markB - markA;
       }
 
-      // Field attempts tie-break: 2nd best, then 3rd best
+      // Field attempts tie-break across all recorded attempts: 2nd best, 3rd best, 4th best...
       if (dir === 'higher_is_better') {
-        const sA = a.secondBest ?? -1;
-        const sB = b.secondBest ?? -1;
-        if (Math.abs(sA - sB) > 1e-6) return sB - sA;
-
-        const tA = a.thirdBest ?? -1;
-        const tB = b.thirdBest ?? -1;
-        if (Math.abs(tA - tB) > 1e-6) return tB - tA;
+        const tieCmp = compareSortedAttemptTieBreak(a.sortedAttempts, b.sortedAttempts);
+        if (tieCmp !== 0) return tieCmp;
       }
 
       // Exact tie -> alphabetical fallback
@@ -293,7 +310,7 @@ export function rankTrialSheetEntries(
   });
 
   // Assign standard competition ranking (1, 2, 2, 4) among legal finishers
-  let previousTuple: { mark: number; second: number; third: number } | null = null;
+  let previousTuple: { mark: number; sortedAttempts: number[] } | null = null;
   let previousRank = 0;
 
   return candidates.map((cand, index): RankedTrialRow => {
@@ -305,18 +322,16 @@ export function rankTrialSheetEntries(
         eventDef.unit === 'seconds' && cand.entry?.timingMethod === 'hand' && cand.evalResult
           ? cand.evalResult.effectiveMark
           : cand.bestMark;
-      const second = dir === 'higher_is_better' ? cand.secondBest ?? -1 : -1;
-      const third = dir === 'higher_is_better' ? cand.thirdBest ?? -1 : -1;
 
       const isTieWithPrev =
         previousTuple !== null &&
         Math.abs(previousTuple.mark - effective) <= 1e-6 &&
-        Math.abs(previousTuple.second - second) <= 1e-6 &&
-        Math.abs(previousTuple.third - third) <= 1e-6;
+        (dir !== 'higher_is_better' ||
+          areSortedAttemptsEqual(previousTuple.sortedAttempts, cand.sortedAttempts));
 
       rank = isTieWithPrev ? previousRank : index + 1;
       previousRank = rank;
-      previousTuple = { mark: effective, second, third };
+      previousTuple = { mark: effective, sortedAttempts: cand.sortedAttempts };
       rankDisplay = String(rank);
     }
 
@@ -487,6 +502,11 @@ export function exportTrialSheetToCsv(sheet: RankedTrialSheet, meet?: TrialMeet)
   lines.push('');
 
   const hasBibColumn = sheet.rows.some((r) => Boolean(r.athlete.bibNumber?.trim()));
+  const maxAttempts = Math.max(
+    0,
+    ...sheet.rows.map((r) => r.attemptsFormatted?.length ?? 0)
+  );
+  const attemptHeaders = Array.from({ length: maxAttempts }, (_, i) => `Attempt ${i + 1}`);
 
   const headers = [
     'Rank',
@@ -496,7 +516,7 @@ export function exportTrialSheetToCsv(sheet: RankedTrialSheet, meet?: TrialMeet)
     'Age Group',
     'Event',
     'Best Mark',
-    ...(sheet.unit === 'meters' ? ['Attempt 1', 'Attempt 2', 'Attempt 3'] : []),
+    ...attemptHeaders,
     ...(sheet.isWindApplicable ? ['Wind (m/s)'] : []),
     ...(sheet.unit === 'seconds' ? ['Timing'] : []),
     'WA / NIDJAM Pts',
@@ -506,10 +526,10 @@ export function exportTrialSheetToCsv(sheet: RankedTrialSheet, meet?: TrialMeet)
   lines.push(headers.map(escapeCsvCell).join(','));
 
   for (const row of sheet.rows) {
-    const attemptCells =
-      sheet.unit === 'meters'
-        ? [0, 1, 2].map((i) => row.attemptsFormatted?.[i] ?? '')
-        : [];
+    const attemptCells = Array.from(
+      { length: maxAttempts },
+      (_, i) => row.attemptsFormatted?.[i] ?? ''
+    );
     const base = [
       row.rankDisplay,
       ...(hasBibColumn ? [row.athlete.bibNumber || ''] : []),
