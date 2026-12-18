@@ -3,6 +3,12 @@ import { AthleticsEventDefinition } from './athletics';
 
 export type TrialPerformanceStatus = 'OK' | 'DNS' | 'DNF' | 'DQ' | 'NM';
 
+export interface TrialCustomEvent extends AthleticsEventDefinition {
+  isCustom: true;
+  allowedSex: 'all' | 'male' | 'female';
+  createdAt: string;
+}
+
 export interface TrialMeet {
   id: string;
   name: string;
@@ -99,4 +105,5 @@ export interface TrialBackupData {
   meets: TrialMeet[];
   athletes: TrialAthleteEntry[];
   performances: TrialPerformanceEntry[];
+  customEvents?: TrialCustomEvent[];
 }

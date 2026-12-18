@@ -8,6 +8,7 @@ import {
   RankedTrialRow,
   RankedTrialSheet,
   TrialAthleteEntry,
+  TrialCustomEvent,
   TrialMeet,
   TrialPerformanceEntry,
   TrialPerformanceStatus,
@@ -26,6 +27,42 @@ export const BOYS_MEN_GROUP_ORDER: CompetitionGroupCategory[] = ALL_COMPETITION_
 export const GIRLS_WOMEN_GROUP_ORDER: CompetitionGroupCategory[] = ALL_COMPETITION_GROUPS.filter(
   (g) => COMPETITION_GROUPS_INFO[g].sex === 'female'
 );
+
+/**
+ * Strips extra parenthetical labels (e.g. "(Indoor / Drive Phase)", "(Men)", "(Women)")
+ * from standard event titles so Trial sheets & pickers stay crisp and clutter-free.
+ */
+export function formatCleanTrialEventName(name: string): string {
+  return name.replace(/\s*\([^)]*\)/g, '').replace(/\s{2,}/g, ' ').trim();
+}
+
+export type TrialCatalogEvent = AthleticsEventDefinition & {
+  isCustom?: boolean;
+  allowedSex?: 'all' | 'male' | 'female';
+};
+
+export function getTrialEventDisplayName(evt: TrialCatalogEvent): string {
+  return evt.isCustom ? evt.name.trim() : formatCleanTrialEventName(evt.name);
+}
+
+export function buildTrialEventCatalog(
+  customEvents: TrialCustomEvent[] = []
+): TrialCatalogEvent[] {
+  return [...SEED_ATHLETICS_EVENTS, ...customEvents];
+}
+
+export function isTrialEventAllowedForCategory(
+  evt: TrialCatalogEvent,
+  category: CompetitionGroupCategory
+): boolean {
+  if (evt.isCustom) {
+    const sex = COMPETITION_GROUPS_INFO[category]?.sex;
+    if (evt.allowedSex === 'male' && sex !== 'male') return false;
+    if (evt.allowedSex === 'female' && sex !== 'female') return false;
+    return true;
+  }
+  return filterEventForCategory(evt, category);
+}
 
 /**
  * Formats a trial numeric mark cleanly:
@@ -306,8 +343,9 @@ export function rankTrialSheetEntries(
       windMps: eventDef.isWindApplicable ? cand.entry?.windMps : undefined,
       timingMethod: cand.entry?.timingMethod,
       status: cand.status,
-      waPoints: cand.evalResult?.waPoints,
-      categoryTier: cand.evalResult?.categoryTier,
+      waPoints: cand.evalResult && cand.evalResult.waPoints > 0 ? cand.evalResult.waPoints : undefined,
+      categoryTier:
+        cand.evalResult && cand.evalResult.waPoints > 0 ? cand.evalResult.categoryTier : undefined,
       categoryPercentile: cand.evalResult?.categoryPercentile,
       implementOrHurdleLabel: cand.evalResult?.implementOrHurdleLabel ?? headerSpecLabel,
       notes: cand.entry?.notes,
@@ -324,13 +362,13 @@ export function buildGroupWiseEventSheets(
   meetId: string,
   athletes: TrialAthleteEntry[],
   performances: TrialPerformanceEntry[],
-  eventCatalog: AthleticsEventDefinition[] = SEED_ATHLETICS_EVENTS
+  eventCatalog: TrialCatalogEvent[] = SEED_ATHLETICS_EVENTS
 ): RankedTrialSheet[] {
   const meetAthletes = athletes.filter((a) => a.meetId === meetId);
   const meetPerformances = performances.filter((p) => p.meetId === meetId);
   const eventIndexMap = new Map<string, number>();
   eventCatalog.forEach((evt, idx) => eventIndexMap.set(evt.id, idx));
-  const eventById = new Map<string, AthleticsEventDefinition>();
+  const eventById = new Map<string, TrialCatalogEvent>();
   eventCatalog.forEach((evt) => eventById.set(evt.id, evt));
 
   const sheets: RankedTrialSheet[] = [];
@@ -347,7 +385,7 @@ export function buildGroupWiseEventSheets(
     for (const athlete of groupAthletes) {
       for (const evtId of athlete.selectedEventIds) {
         const evt = eventById.get(evtId);
-        if (evt && filterEventForCategory(evt, competitionCategory)) {
+        if (evt && isTrialEventAllowedForCategory(evt, competitionCategory)) {
           activeEventIds.add(evtId);
         }
       }
@@ -360,6 +398,7 @@ export function buildGroupWiseEventSheets(
     for (const eventId of orderedEventIds) {
       const eventDef = eventById.get(eventId);
       if (!eventDef) continue;
+      const cleanName = getTrialEventDisplayName(eventDef);
 
       const athletesInEvent = groupAthletes.filter((a) =>
         a.selectedEventIds.includes(eventId)
@@ -403,7 +442,7 @@ export function buildGroupWiseEventSheets(
         ageDivision: groupMeta.division,
         eventId,
         eventCode: eventDef.code,
-        eventName: eventDef.name,
+        eventName: cleanName,
         eventCategory: eventDef.category,
         unit: eventDef.unit,
         measurementDirection: eventDef.measurementDirection,

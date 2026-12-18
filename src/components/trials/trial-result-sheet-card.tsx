@@ -35,6 +35,7 @@ export function TrialResultSheetCard({
     sheet.unit === 'meters' &&
     sheet.rows.some((r) => r.attemptsFormatted && r.attemptsFormatted.length > 0);
   const showBib = sheet.rows.some((r) => Boolean(r.athlete.bibNumber?.trim()));
+  const hasWaScoring = sheet.rows.some((r) => (r.waPoints ?? 0) > 0);
 
   return (
     <section
@@ -290,10 +291,16 @@ export function TrialResultSheetCard({
                   Timing
                 </th>
               )}
-              <th className="py-2.5 px-3 font-black uppercase tracking-wider text-right">
-                WA / Pts
-              </th>
-              <th className="py-2.5 px-3 font-black uppercase tracking-wider">Standard Tier</th>
+              {hasWaScoring && (
+                <>
+                  <th className="py-2.5 px-3 font-black uppercase tracking-wider text-right">
+                    WA / Pts
+                  </th>
+                  <th className="py-2.5 px-3 font-black uppercase tracking-wider">
+                    Standard Tier
+                  </th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
@@ -370,14 +377,22 @@ export function TrialResultSheetCard({
                       </span>
                     </td>
                   )}
-                  <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-800">
-                    {row.rank !== null && row.waPoints !== undefined && row.waPoints > 0
-                      ? row.waPoints
-                      : '—'}
-                  </td>
-                  <td className="py-2.5 px-3 text-[11px] font-semibold text-slate-700">
-                    {row.rank !== null ? row.categoryTier || '—' : row.status === 'OK' ? 'Pending Mark' : row.status}
-                  </td>
+                  {hasWaScoring && (
+                    <>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-800">
+                        {row.rank !== null && row.waPoints !== undefined && row.waPoints > 0
+                          ? row.waPoints
+                          : '—'}
+                      </td>
+                      <td className="py-2.5 px-3 text-[11px] font-semibold text-slate-700">
+                        {row.rank !== null
+                          ? row.categoryTier || '—'
+                          : row.status === 'OK'
+                          ? 'Pending Mark'
+                          : row.status}
+                      </td>
+                    </>
+                  )}
                 </tr>
               );
             })}

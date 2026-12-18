@@ -14,22 +14,25 @@ import {
   RankedTrialRow,
   RankedTrialSheet,
   TrialAthleteEntry,
+  TrialCustomEvent,
   TrialMeet,
   TrialPerformanceEntry,
   TrialPerformanceStatus,
 } from '@/types/trials';
 import { db } from '@/lib/storage/local-storage-db';
-import { SEED_ATHLETICS_EVENTS } from '@/lib/data/seed-events';
-import { filterEventForCategory } from '@/lib/data/event-category-helpers';
 import {
   BOYS_MEN_GROUP_ORDER,
   buildGroupWiseEventSheets,
+  buildTrialEventCatalog,
   deriveBestFromEntry,
   exportAllTrialSheetsToCsv,
   exportTrialSheetToCsv,
   formatTrialMark,
+  getTrialEventDisplayName,
   GIRLS_WOMEN_GROUP_ORDER,
+  isTrialEventAllowedForCategory,
   parseTrialMarkInput,
+  TrialCatalogEvent,
 } from '@/lib/scoring/trial-ranking';
 import { evaluateCategoryPerformance, TimingMethod } from '@/lib/scoring/wa-points';
 import { TrialResultSheetCard } from './trial-result-sheet-card';
@@ -83,7 +86,8 @@ type EventCategoryFilter =
   | 'distance'
   | 'jumps'
   | 'throws'
-  | 'u14_combined';
+  | 'u14_combined'
+  | 'custom';
 
 function getTodayIsoDate(): string {
   const now = new Date();
@@ -98,10 +102,11 @@ function generateId(prefix: string): string {
 }
 
 function matchesEventCategoryFilter(
-  evt: (typeof SEED_ATHLETICS_EVENTS)[number],
+  evt: TrialCatalogEvent,
   filter: EventCategoryFilter
 ): boolean {
   if (filter === 'all') return true;
+  if (filter === 'custom') return Boolean(evt.isCustom);
   if (filter === 'sprints_hurdles') {
     return evt.eventGroup === 'sprints' || evt.eventGroup === 'hurdles';
   }
@@ -140,7 +145,7 @@ interface RosterSectionCardProps {
   isLight: boolean;
   cardCls: string;
   mutedTextCls: string;
-  eventById: Map<string, (typeof SEED_ATHLETICS_EVENTS)[number]>;
+  eventById: Map<string, TrialCatalogEvent>;
   meetPerformances: TrialPerformanceEntry[];
   onJumpToScoreSheet: (category: CompetitionGroupCategory, eventId: string) => void;
   onEditAthlete: (ath: TrialAthleteEntry) => void;
@@ -290,7 +295,7 @@ function RosterSectionCard({
                               }`}
                               title="Tap to enter mark for this event"
                             >
-                              <span>{evt.name}</span>
+                              <span>{getTrialEventDisplayName(evt)}</span>
                               {markStr ? (
                                 <span className="font-mono text-[11px] font-black opacity-95">
                                   • {markStr}
@@ -415,6 +420,16 @@ export function EventTrialsWorkspace({
   const [importQuery, setImportQuery] = useState('');
   const [regNotice, setRegNotice] = useState<string | null>(null);
 
+  // --- Custom Trial Events State ---
+  const [customEvents, setCustomEvents] = useState<TrialCustomEvent[]>(() =>
+    db.getTrialCustomEvents()
+  );
+  const [showCustomEventDrawer, setShowCustomEventDrawer] = useState(false);
+  const [customEvtName, setCustomEvtName] = useState('');
+  const [customEvtUnit, setCustomEvtUnit] = useState<'seconds' | 'meters' | 'points'>('seconds');
+  const [customEvtAllowedSex, setCustomEvtAllowedSex] = useState<'all' | 'male' | 'female'>('all');
+  const [customEvtWind, setCustomEvtWind] = useState(false);
+
   // --- Roster Search & Filter State ---
   const [rosterSearch, setRosterSearch] = useState('');
   const [rosterDivisionFilter, setRosterDivisionFilter] = useState<AgeDivision | 'all'>('all');
@@ -462,16 +477,27 @@ export function EventTrialsWorkspace({
     [trialPerformances, activeMeet.id]
   );
 
+  const allEventCatalog = useMemo(
+    () => buildTrialEventCatalog(customEvents),
+    [customEvents]
+  );
+
   const allRankedSheets = useMemo(
-    () => buildGroupWiseEventSheets(activeMeet.id, meetAthletes, meetPerformances),
-    [activeMeet.id, meetAthletes, meetPerformances]
+    () =>
+      buildGroupWiseEventSheets(
+        activeMeet.id,
+        meetAthletes,
+        meetPerformances,
+        allEventCatalog
+      ),
+    [activeMeet.id, meetAthletes, meetPerformances, allEventCatalog]
   );
 
   const eventById = useMemo(() => {
-    const map = new Map<string, (typeof SEED_ATHLETICS_EVENTS)[number]>();
-    SEED_ATHLETICS_EVENTS.forEach((e) => map.set(e.id, e));
+    const map = new Map<string, TrialCatalogEvent>();
+    allEventCatalog.forEach((e) => map.set(e.id, e));
     return map;
-  }, []);
+  }, [allEventCatalog]);
 
   const regCategory: CompetitionGroupCategory = useMemo(
     () => getCategoryForDivisionAndSex(regDivision, regSex),
@@ -481,15 +507,57 @@ export function EventTrialsWorkspace({
   // Compatible events for registration picker based on sex/division
   const compatibleRegEvents = useMemo(() => {
     const q = regEventQuery.trim().toLowerCase();
-    return SEED_ATHLETICS_EVENTS.filter((evt) => {
-      if (!filterEventForCategory(evt, regCategory)) return false;
+    return allEventCatalog.filter((evt) => {
+      if (!isTrialEventAllowedForCategory(evt, regCategory)) return false;
       if (!matchesEventCategoryFilter(evt, regEventFilter)) return false;
-      if (q && !evt.name.toLowerCase().includes(q) && !evt.code.toLowerCase().includes(q)) {
+      const cleanLabel = getTrialEventDisplayName(evt).toLowerCase();
+      if (q && !cleanLabel.includes(q) && !evt.name.toLowerCase().includes(q) && !evt.code.toLowerCase().includes(q)) {
         return false;
       }
       return true;
     });
-  }, [regCategory, regEventFilter, regEventQuery]);
+  }, [allEventCatalog, regCategory, regEventFilter, regEventQuery]);
+
+  // --- Handlers: Custom Event Builder ---
+  const handleAddCustomEvent = () => {
+    const trimmed = customEvtName.trim();
+    if (!trimmed) return;
+    const isSeconds = customEvtUnit === 'seconds';
+    const isMeters = customEvtUnit === 'meters';
+    const newEvt: TrialCustomEvent = {
+      id: generateId('evt-custom'),
+      code: trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'custom_event',
+      name: trimmed,
+      category: isSeconds ? 'track' : isMeters ? 'throws' : 'combined',
+      eventGroup: isSeconds ? 'sprints' : isMeters ? 'throws' : 'combined',
+      unit: customEvtUnit,
+      measurementDirection: isSeconds ? 'lower_is_better' : 'higher_is_better',
+      isWindApplicable: customEvtWind,
+      isCombinedEvent: customEvtUnit === 'points',
+      description: 'Coach-customized selection trial event',
+      genderParameters: { male: {}, female: {} },
+      isCustom: true,
+      allowedSex: customEvtAllowedSex,
+      createdAt: new Date().toISOString(),
+    };
+    db.saveTrialCustomEvent(newEvt);
+    setCustomEvents(db.getTrialCustomEvents());
+    if (isTrialEventAllowedForCategory(newEvt, regCategory)) {
+      setRegEventIds((prev) => Array.from(new Set([...prev, newEvt.id])));
+    }
+    setCustomEvtName('');
+    setCustomEvtWind(false);
+    setShowCustomEventDrawer(false);
+    setRegNotice(`Added custom event "${newEvt.name}" to the event list and selected it.`);
+  };
+
+  const handleDeleteCustomEvent = (evtId: string) => {
+    db.deleteTrialCustomEvent(evtId);
+    setCustomEvents(db.getTrialCustomEvents());
+    setTrialAthletes(db.getTrialAthletes());
+    setTrialPerformances(db.getTrialPerformances());
+    setRegEventIds((prev) => prev.filter((id) => id !== evtId));
+  };
 
   // --- Handlers: Meet Lifecycle ---
   const handleCreateMeet = (e: React.FormEvent) => {
@@ -553,7 +621,7 @@ export function EventTrialsWorkspace({
         })
         .filter((id) => {
           const evt = eventById.get(id);
-          return evt ? filterEventForCategory(evt, nextCat) : false;
+          return evt ? isTrialEventAllowedForCategory(evt, nextCat) : false;
         })
     );
   };
@@ -564,7 +632,7 @@ export function EventTrialsWorkspace({
     setRegEventIds((prev) =>
       prev.filter((id) => {
         const evt = eventById.get(id);
-        return evt ? filterEventForCategory(evt, nextCat) : false;
+        return evt ? isTrialEventAllowedForCategory(evt, nextCat) : false;
       })
     );
     if (nextDiv === 'u14') {
@@ -583,7 +651,7 @@ export function EventTrialsWorkspace({
   const applyPresetEvents = (ids: string[]) => {
     const valid = ids.filter((id) => {
       const evt = eventById.get(id);
-      return evt ? filterEventForCategory(evt, regCategory) : false;
+      return evt ? isTrialEventAllowedForCategory(evt, regCategory) : false;
     });
     if (valid.length > 0) setRegEventIds(valid);
   };
@@ -599,7 +667,7 @@ export function EventTrialsWorkspace({
     const candidateIds = [athlete.primaryEventId, ...(athlete.secondaryEventIds || [])].filter(
       (id) => {
         const evt = eventById.get(id);
-        return Boolean(evt && filterEventForCategory(evt, cat));
+        return Boolean(evt && isTrialEventAllowedForCategory(evt, cat));
       }
     );
     setRegEventIds(candidateIds.length > 0 ? Array.from(new Set(candidateIds)) : ['evt-100m']);
@@ -1459,10 +1527,113 @@ export function EventTrialsWorkspace({
                 <span className="text-xs font-black">
                   Select Trial Event(s) — Only These Apply
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-black">
-                  {regEventIds.length} Selected
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomEventDrawer((v) => !v)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-400 text-[10px] font-black cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    Custom Event
+                  </button>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-black">
+                    {regEventIds.length} Selected
+                  </span>
+                </div>
               </div>
+
+              {/* Inline Custom Event Creator (Saved permanently into the event list) */}
+              {showCustomEventDrawer && (
+                <div
+                  className={`rounded-xl border p-3 space-y-2.5 ${
+                    isLight ? 'bg-white border-sky-300' : 'bg-slate-900 border-sky-500/40'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-sky-400">
+                      Add Custom Trial Event to Event List
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowCustomEventDrawer(false)}
+                      className={`text-xs ${mutedTextCls} cursor-pointer`}
+                    >
+                      Close
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <div className="sm:col-span-6">
+                      <label className={`block text-[10px] font-bold mb-1 ${mutedTextCls}`}>
+                        Event Name *
+                      </label>
+                      <input
+                        type="text"
+                        value={customEvtName}
+                        onChange={(e) => setCustomEvtName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddCustomEvent();
+                          }
+                        }}
+                        placeholder="e.g. 80m, 30m Flying, Medicine Ball Throw"
+                        className={`w-full px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-semibold ${inputCls}`}
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className={`block text-[10px] font-bold mb-1 ${mutedTextCls}`}>
+                        Scoring Type
+                      </label>
+                      <select
+                        value={customEvtUnit}
+                        onChange={(e) =>
+                          setCustomEvtUnit(e.target.value as 'seconds' | 'meters' | 'points')
+                        }
+                        className={`w-full px-2.5 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-bold ${inputCls}`}
+                      >
+                        <option value="seconds">Time (sec — low #1)</option>
+                        <option value="meters">Dist / Ht (m — high #1)</option>
+                        <option value="points">Points (high #1)</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className={`block text-[10px] font-bold mb-1 ${mutedTextCls}`}>
+                        For Section
+                      </label>
+                      <select
+                        value={customEvtAllowedSex}
+                        onChange={(e) =>
+                          setCustomEvtAllowedSex(e.target.value as 'all' | 'male' | 'female')
+                        }
+                        className={`w-full px-2.5 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-bold ${inputCls}`}
+                      >
+                        <option value="all">Boys &amp; Girls</option>
+                        <option value="male">Boys / Men Only</option>
+                        <option value="female">Girls / Women Only</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={customEvtWind}
+                        onChange={(e) => setCustomEvtWind(e.target.checked)}
+                        className="rounded"
+                      />
+                      Track wind reading (m/s)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleAddCustomEvent}
+                      disabled={!customEvtName.trim()}
+                      className="px-4 min-h-[40px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-40"
+                    >
+                      Add to Event List &amp; Select
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Selected event summary chips */}
               {regEventIds.length > 0 && (
@@ -1475,9 +1646,9 @@ export function EventTrialsWorkspace({
                         key={id}
                         type="button"
                         onClick={() => toggleRegEvent(id)}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-black cursor-pointer hover:bg-amber-300"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-black cursor-pointer hover:bg-amber-300"
                       >
-                        {evt.name}
+                        {getTrialEventDisplayName(evt)}
                         <X className="w-3 h-3" />
                       </button>
                     );
@@ -1534,13 +1705,18 @@ export function EventTrialsWorkspace({
                     ['jumps', 'Jumps'],
                     ['throws', 'Throws'],
                     ['u14_combined', 'U14 / Combined'],
+                    ...(customEvents.length > 0
+                      ? ([['custom', `Custom (${customEvents.length})`]] as Array<
+                          [EventCategoryFilter, string]
+                        >)
+                      : []),
                   ] as Array<[EventCategoryFilter, string]>
                 ).map(([fid, label]) => (
                   <button
                     key={fid}
                     type="button"
                     onClick={() => setRegEventFilter(fid)}
-                    className={`px-2 py-1 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${
+                    className={`px-2.5 py-1 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${
                       regEventFilter === fid
                         ? 'bg-slate-700 text-white'
                         : isLight
@@ -1559,7 +1735,7 @@ export function EventTrialsWorkspace({
                   type="text"
                   value={regEventQuery}
                   onChange={(e) => setRegEventQuery(e.target.value)}
-                  placeholder="Search events (e.g. 100m, hurdles, long jump, javelin)..."
+                  placeholder="Search events (e.g. 100m, hurdles, long jump, custom)..."
                   className={`w-full pl-9 pr-3 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs ${inputCls}`}
                 />
               </div>
@@ -1567,22 +1743,49 @@ export function EventTrialsWorkspace({
               <div className="max-h-60 sm:max-h-52 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-1.5 pr-1">
                 {compatibleRegEvents.map((evt) => {
                   const isSelected = regEventIds.includes(evt.id);
+                  const cleanLabel = getTrialEventDisplayName(evt);
                   return (
-                    <button
+                    <div
                       key={evt.id}
-                      type="button"
-                      onClick={() => toggleRegEvent(evt.id)}
-                      className={`text-left px-3 min-h-[44px] sm:min-h-0 py-2 rounded-xl sm:rounded-lg border text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition-all active:scale-95 ${
+                      className={`rounded-xl sm:rounded-lg border flex items-center justify-between gap-1 overflow-hidden transition-all ${
                         isSelected
-                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                          ? isLight
+                            ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
+                            : 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
                           : isLight
                           ? 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
                           : 'bg-slate-900/90 border-slate-800 text-slate-300 hover:border-slate-700'
                       }`}
                     >
-                      <span className="truncate">{evt.name}</span>
-                      {isSelected && <Check className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-emerald-400 shrink-0" />}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleRegEvent(evt.id)}
+                        className="flex-1 min-w-0 text-left px-3 min-h-[44px] sm:min-h-0 py-2 text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer active:scale-95"
+                      >
+                        <span className="truncate flex items-center gap-1.5">
+                          <span className="truncate">{cleanLabel}</span>
+                          {evt.isCustom && (
+                            <span className="px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-400 text-[9px] font-black shrink-0 uppercase">
+                              Custom
+                            </span>
+                          )}
+                        </span>
+                        {isSelected && (
+                          <Check className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-emerald-400 shrink-0" />
+                        )}
+                      </button>
+                      {evt.isCustom && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCustomEvent(evt.id)}
+                          title={`Delete custom event ${cleanLabel}`}
+                          aria-label={`Delete custom event ${cleanLabel}`}
+                          className="px-2 min-h-[44px] sm:min-h-0 py-2 text-rose-400 hover:bg-rose-500/15 shrink-0 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -1663,7 +1866,7 @@ export function EventTrialsWorkspace({
                     <option value="all">All Events</option>
                     {activeMeetEventIds.map((evt) => (
                       <option key={evt.id} value={evt.id}>
-                        {evt.name}
+                        {getTrialEventDisplayName(evt)}
                       </option>
                     ))}
                   </select>

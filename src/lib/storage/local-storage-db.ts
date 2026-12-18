@@ -19,7 +19,12 @@ import { createDefaultAssessmentForAthlete } from '../data/generate-athlete-asse
 import { ReportDesignConfig, DEFAULT_REPORT_DESIGN } from '@/types/report-design';
 import { AiTrainingPlan } from '@/types/ai-training-plan';
 import { CloudBackupPayload, CloudSyncResponse } from '@/types/cloud-backup';
-import { TrialAthleteEntry, TrialMeet, TrialPerformanceEntry } from '@/types/trials';
+import {
+  TrialAthleteEntry,
+  TrialCustomEvent,
+  TrialMeet,
+  TrialPerformanceEntry,
+} from '@/types/trials';
 import { isSystemAdminEmail, isValidCoachGmail, resolveUserRoleForEmail } from '@/lib/admin/admin-config';
 
 const STORAGE_KEYS = {
@@ -41,6 +46,7 @@ const STORAGE_KEYS = {
   TRIAL_MEETS: 'athletics_intel_trial_meets_v1',
   TRIAL_ATHLETES: 'athletics_intel_trial_athletes_v1',
   TRIAL_PERFORMANCES: 'athletics_intel_trial_performances_v1',
+  TRIAL_CUSTOM_EVENTS: 'athletics_intel_trial_custom_events_v1',
   COACH_EMAIL: 'athletics_coach_gmail',
   LAST_SYNC: 'athletics_last_cloud_sync',
 };
@@ -546,6 +552,39 @@ class LocalStorageDB {
     this.commitAccountChange();
   }
 
+  getTrialCustomEvents(): TrialCustomEvent[] {
+    return this.getItem<TrialCustomEvent[]>(STORAGE_KEYS.TRIAL_CUSTOM_EVENTS, []);
+  }
+
+  saveTrialCustomEvent(evt: TrialCustomEvent): void {
+    const list = this.getTrialCustomEvents();
+    const idx = list.findIndex((e) => e.id === evt.id);
+    if (idx >= 0) {
+      list[idx] = evt;
+    } else {
+      list.push(evt);
+    }
+    this.setItem(STORAGE_KEYS.TRIAL_CUSTOM_EVENTS, list);
+    this.commitAccountChange();
+  }
+
+  deleteTrialCustomEvent(eventId: string): void {
+    const nextEvents = this.getTrialCustomEvents().filter((e) => e.id !== eventId);
+    const nextAthletes = this.getTrialAthletes().map((ath) =>
+      ath.selectedEventIds.includes(eventId)
+        ? {
+            ...ath,
+            selectedEventIds: ath.selectedEventIds.filter((id) => id !== eventId),
+          }
+        : ath
+    );
+    const nextPerfs = this.getTrialPerformances().filter((p) => p.eventId !== eventId);
+    this.setItem(STORAGE_KEYS.TRIAL_CUSTOM_EVENTS, nextEvents);
+    this.setItem(STORAGE_KEYS.TRIAL_ATHLETES, nextAthletes);
+    this.setItem(STORAGE_KEYS.TRIAL_PERFORMANCES, nextPerfs);
+    this.commitAccountChange();
+  }
+
   // --- Norm Datasets ---
   getNormDatasets(): NormDataset[] {
     const list = this.getItem(STORAGE_KEYS.NORM_DATASETS, SEED_NORM_DATASETS);
@@ -815,6 +854,7 @@ class LocalStorageDB {
     const trialMeets = this.getTrialMeets();
     const trialAthletes = this.getTrialAthletes();
     const trialPerformances = this.getTrialPerformances();
+    const trialCustomEvents = this.getTrialCustomEvents();
     const coachName =
       customCoachName?.trim() ||
       (this.isBrowser() ? localStorage.getItem('athletics_active_coach')?.trim() : '') ||
@@ -841,6 +881,7 @@ class LocalStorageDB {
         meets: trialMeets,
         athletes: trialAthletes,
         performances: trialPerformances,
+        customEvents: trialCustomEvents,
       },
       stats: {
         athleteCount: athletes.length,
@@ -900,6 +941,7 @@ class LocalStorageDB {
     localStorage.setItem(STORAGE_KEYS.TRIAL_MEETS, JSON.stringify([]));
     localStorage.setItem(STORAGE_KEYS.TRIAL_ATHLETES, JSON.stringify([]));
     localStorage.setItem(STORAGE_KEYS.TRIAL_PERFORMANCES, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.TRIAL_CUSTOM_EVENTS, JSON.stringify([]));
     localStorage.removeItem(STORAGE_KEYS.TESTS);
     localStorage.removeItem(STORAGE_KEYS.NORM_DATASETS);
     localStorage.removeItem(STORAGE_KEYS.CONFIG);
@@ -923,6 +965,10 @@ class LocalStorageDB {
       this.setItem(
         STORAGE_KEYS.TRIAL_PERFORMANCES,
         Array.isArray(payload.trials?.performances) ? payload.trials.performances : []
+      );
+      this.setItem(
+        STORAGE_KEYS.TRIAL_CUSTOM_EVENTS,
+        Array.isArray(payload.trials?.customEvents) ? payload.trials.customEvents : []
       );
       localStorage.removeItem('athletics_active_squad_athletes');
       if (payload.scoringConfig) {
@@ -986,11 +1032,13 @@ class LocalStorageDB {
     const cloudAthletesCount =
       (cloudBackup?.athletes?.length ?? 0) +
       (cloudBackup?.trials?.athletes?.length ?? 0) +
-      (cloudBackup?.trials?.performances?.length ?? 0);
+      (cloudBackup?.trials?.performances?.length ?? 0) +
+      (cloudBackup?.trials?.customEvents?.length ?? 0);
     const vaultAthletesCount =
       (vault?.athletes?.length ?? 0) +
       (vault?.trials?.athletes?.length ?? 0) +
-      (vault?.trials?.performances?.length ?? 0);
+      (vault?.trials?.performances?.length ?? 0) +
+      (vault?.trials?.customEvents?.length ?? 0);
     const cloudMs = cloudBackup?.timestamp ? Date.parse(cloudBackup.timestamp) || 0 : 0;
     const vaultMs = vault?.timestamp ? Date.parse(vault.timestamp) || 0 : 0;
     const adminMs = cloudBackup?.adminModifiedAt ? Date.parse(cloudBackup.adminModifiedAt) || 0 : 0;
