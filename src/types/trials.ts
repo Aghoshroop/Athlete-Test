@@ -1,0 +1,102 @@
+import { AgeDivision, CompetitionGroupCategory, SexGroup } from './athlete';
+import { AthleticsEventDefinition } from './athletics';
+
+export type TrialPerformanceStatus = 'OK' | 'DNS' | 'DNF' | 'DQ' | 'NM';
+
+export interface TrialMeet {
+  id: string;
+  name: string;
+  venue: string;
+  date: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TrialAthleteEntry {
+  id: string;
+  meetId: string;
+  bibNumber: string;
+  fullName: string;
+  ageDivision: AgeDivision;
+  sex: SexGroup;
+  competitionCategory: CompetitionGroupCategory;
+  clubOrSquad?: string;
+  /** Strictly the specific event IDs the athlete is contesting in this trial (only these events apply). */
+  selectedEventIds: string[];
+  /** Optional reference to an existing AthleteProfile if imported from academy roster. */
+  sourceAthleteId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TrialPerformanceEntry {
+  id: string;
+  meetId: string;
+  trialAthleteId: string;
+  eventId: string;
+  competitionCategory: CompetitionGroupCategory;
+  /** Up to 6 valid attempts for field events; undefined/empty for track or single-mark entries. (NaN / null / <0 omitted) */
+  attempts?: Array<number | null>;
+  /** Effective numeric mark: seconds for track, meters for field, points for combined/triathlon. */
+  rawMark?: number;
+  timingMethod?: 'FAT' | 'hand' | 'transponder';
+  windMps?: number;
+  status: TrialPerformanceStatus;
+  notes?: string;
+  updatedAt: string;
+}
+
+export interface RankedTrialRow {
+  rank: number | null;
+  rankDisplay: string;
+  athlete: TrialAthleteEntry;
+  entry?: TrialPerformanceEntry;
+  eventDef: AthleticsEventDefinition;
+  competitionCategory: CompetitionGroupCategory;
+  bestMark?: number;
+  bestMarkFormatted: string;
+  attemptsFormatted?: string[];
+  tieBreakSecondBest?: number;
+  tieBreakThirdBest?: number;
+  windMps?: number;
+  timingMethod?: 'FAT' | 'hand' | 'transponder';
+  status: TrialPerformanceStatus;
+  waPoints?: number;
+  categoryTier?: string;
+  categoryPercentile?: number;
+  implementOrHurdleLabel?: string;
+  notes?: string;
+}
+
+/**
+ * Strictly One Sheet = One Event + One Age Group (and separated by Boys/Men vs Girls/Women via competitionCategory).
+ */
+export interface RankedTrialSheet {
+  sheetKey: string;
+  meetId: string;
+  competitionCategory: CompetitionGroupCategory;
+  categoryLabel: string;
+  categoryShortLabel: string;
+  categoryCode: string;
+  sex: SexGroup;
+  ageDivision: AgeDivision;
+  eventId: string;
+  eventCode: string;
+  eventName: string;
+  eventCategory: AthleticsEventDefinition['category'];
+  unit: AthleticsEventDefinition['unit'];
+  measurementDirection: AthleticsEventDefinition['measurementDirection'];
+  isWindApplicable: boolean;
+  implementOrHurdleLabel?: string;
+  qualifyingStandard?: string;
+  totalRegistered: number;
+  scoredCount: number;
+  rows: RankedTrialRow[];
+}
+
+export interface TrialBackupData {
+  meets: TrialMeet[];
+  athletes: TrialAthleteEntry[];
+  performances: TrialPerformanceEntry[];
+}

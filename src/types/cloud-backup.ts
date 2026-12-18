@@ -6,6 +6,7 @@ import { TestDefinition } from './fitness';
 import { ReportDesignConfig } from './report-design';
 import { AiTrainingPlan } from './ai-training-plan';
 import { SportZone } from './zone';
+import { TrialBackupData } from './trials';
 
 export interface CloudBackupStats {
   athleteCount: number;
@@ -13,6 +14,8 @@ export interface CloudBackupStats {
   competitionCount: number;
   performanceCount: number;
   groupCount: number;
+  trialAthleteCount?: number;
+  trialPerformanceCount?: number;
 }
 
 export type CloudAccountStatus = 'active' | 'suspended';
@@ -39,6 +42,7 @@ export interface CloudBackupPayload {
   reportDesign?: ReportDesignConfig;
   customTestDefinitions?: TestDefinition[];
   normDatasets?: NormDataset[];
+  trials?: TrialBackupData;
   stats: CloudBackupStats;
 }
 

@@ -19,6 +19,7 @@ import { createDefaultAssessmentForAthlete } from '../data/generate-athlete-asse
 import { ReportDesignConfig, DEFAULT_REPORT_DESIGN } from '@/types/report-design';
 import { AiTrainingPlan } from '@/types/ai-training-plan';
 import { CloudBackupPayload, CloudSyncResponse } from '@/types/cloud-backup';
+import { TrialAthleteEntry, TrialMeet, TrialPerformanceEntry } from '@/types/trials';
 import { isSystemAdminEmail, isValidCoachGmail, resolveUserRoleForEmail } from '@/lib/admin/admin-config';
 
 const STORAGE_KEYS = {
@@ -37,6 +38,9 @@ const STORAGE_KEYS = {
   TRAINING_PLANS: 'athletics_intel_training_plans_v1',
   GROUPS: 'athletics_intel_groups_v1',
   MULTI_GROUPS: 'athletics_intel_groups_multi_v1',
+  TRIAL_MEETS: 'athletics_intel_trial_meets_v1',
+  TRIAL_ATHLETES: 'athletics_intel_trial_athletes_v1',
+  TRIAL_PERFORMANCES: 'athletics_intel_trial_performances_v1',
   COACH_EMAIL: 'athletics_coach_gmail',
   LAST_SYNC: 'athletics_last_cloud_sync',
 };
@@ -452,6 +456,96 @@ class LocalStorageDB {
     this.commitAccountChange();
   }
 
+  // --- Event-Wise Selection Trials ---
+  getTrialMeets(): TrialMeet[] {
+    return this.getItem<TrialMeet[]>(STORAGE_KEYS.TRIAL_MEETS, []);
+  }
+
+  saveTrialMeet(meet: TrialMeet): void {
+    const list = this.getTrialMeets();
+    const idx = list.findIndex((m) => m.id === meet.id);
+    if (idx >= 0) {
+      list[idx] = meet;
+    } else {
+      list.unshift(meet);
+    }
+    this.setItem(STORAGE_KEYS.TRIAL_MEETS, list);
+    this.commitAccountChange();
+  }
+
+  deleteTrialMeet(meetId: string): void {
+    const meets = this.getTrialMeets().filter((m) => m.id !== meetId);
+    const athletes = this.getTrialAthletes().filter((a) => a.meetId !== meetId);
+    const performances = this.getTrialPerformances().filter((p) => p.meetId !== meetId);
+    this.setItem(STORAGE_KEYS.TRIAL_MEETS, meets);
+    this.setItem(STORAGE_KEYS.TRIAL_ATHLETES, athletes);
+    this.setItem(STORAGE_KEYS.TRIAL_PERFORMANCES, performances);
+    this.commitAccountChange();
+  }
+
+  getTrialAthletes(meetId?: string): TrialAthleteEntry[] {
+    const list = this.getItem<TrialAthleteEntry[]>(STORAGE_KEYS.TRIAL_ATHLETES, []);
+    return meetId ? list.filter((a) => a.meetId === meetId) : list;
+  }
+
+  saveTrialAthlete(entry: TrialAthleteEntry): void {
+    const list = this.getTrialAthletes();
+    const idx = list.findIndex((a) => a.id === entry.id);
+    if (idx >= 0) {
+      list[idx] = entry;
+    } else {
+      list.push(entry);
+    }
+    this.setItem(STORAGE_KEYS.TRIAL_ATHLETES, list);
+    // Clean up any marks whose events were unselected from this athlete
+    const allowed = new Set(entry.selectedEventIds);
+    const perfs = this.getTrialPerformances().filter(
+      (p) =>
+        p.trialAthleteId !== entry.id ||
+        (allowed.has(p.eventId) && p.competitionCategory === entry.competitionCategory)
+    );
+    this.setItem(STORAGE_KEYS.TRIAL_PERFORMANCES, perfs);
+    this.commitAccountChange();
+  }
+
+  deleteTrialAthlete(trialAthleteId: string): void {
+    const athletes = this.getTrialAthletes().filter((a) => a.id !== trialAthleteId);
+    const perfs = this.getTrialPerformances().filter((p) => p.trialAthleteId !== trialAthleteId);
+    this.setItem(STORAGE_KEYS.TRIAL_ATHLETES, athletes);
+    this.setItem(STORAGE_KEYS.TRIAL_PERFORMANCES, perfs);
+    this.commitAccountChange();
+  }
+
+  getTrialPerformances(meetId?: string): TrialPerformanceEntry[] {
+    const list = this.getItem<TrialPerformanceEntry[]>(STORAGE_KEYS.TRIAL_PERFORMANCES, []);
+    return meetId ? list.filter((p) => p.meetId === meetId) : list;
+  }
+
+  saveTrialPerformance(perf: TrialPerformanceEntry): void {
+    const list = this.getTrialPerformances();
+    const idx = list.findIndex(
+      (p) =>
+        p.id === perf.id ||
+        (p.meetId === perf.meetId &&
+          p.trialAthleteId === perf.trialAthleteId &&
+          p.eventId === perf.eventId &&
+          p.competitionCategory === perf.competitionCategory)
+    );
+    if (idx >= 0) {
+      list[idx] = perf;
+    } else {
+      list.push(perf);
+    }
+    this.setItem(STORAGE_KEYS.TRIAL_PERFORMANCES, list);
+    this.commitAccountChange();
+  }
+
+  deleteTrialPerformance(perfId: string): void {
+    const list = this.getTrialPerformances().filter((p) => p.id !== perfId);
+    this.setItem(STORAGE_KEYS.TRIAL_PERFORMANCES, list);
+    this.commitAccountChange();
+  }
+
   // --- Norm Datasets ---
   getNormDatasets(): NormDataset[] {
     const list = this.getItem(STORAGE_KEYS.NORM_DATASETS, SEED_NORM_DATASETS);
@@ -718,6 +812,9 @@ class LocalStorageDB {
     const reportDesign = this.getReportDesignConfig();
     const customTestDefinitions = this.getTestDefinitions();
     const normDatasets = this.getNormDatasets();
+    const trialMeets = this.getTrialMeets();
+    const trialAthletes = this.getTrialAthletes();
+    const trialPerformances = this.getTrialPerformances();
     const coachName =
       customCoachName?.trim() ||
       (this.isBrowser() ? localStorage.getItem('athletics_active_coach')?.trim() : '') ||
@@ -740,12 +837,19 @@ class LocalStorageDB {
       reportDesign,
       customTestDefinitions,
       normDatasets,
+      trials: {
+        meets: trialMeets,
+        athletes: trialAthletes,
+        performances: trialPerformances,
+      },
       stats: {
         athleteCount: athletes.length,
         assessmentCount: assessments.length,
         competitionCount: competitions.length,
         performanceCount: performances.length,
         groupCount: groups.length + multiGroups.length,
+        trialAthleteCount: trialAthletes.length,
+        trialPerformanceCount: trialPerformances.length,
       },
     };
   }
@@ -793,6 +897,9 @@ class LocalStorageDB {
     localStorage.setItem(STORAGE_KEYS.TRAINING_PLANS, JSON.stringify([]));
     localStorage.setItem(STORAGE_KEYS.GROUPS, JSON.stringify([]));
     localStorage.setItem(STORAGE_KEYS.MULTI_GROUPS, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.TRIAL_MEETS, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.TRIAL_ATHLETES, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.TRIAL_PERFORMANCES, JSON.stringify([]));
     localStorage.removeItem(STORAGE_KEYS.TESTS);
     localStorage.removeItem(STORAGE_KEYS.NORM_DATASETS);
     localStorage.removeItem(STORAGE_KEYS.CONFIG);
@@ -811,6 +918,12 @@ class LocalStorageDB {
       this.setItem(STORAGE_KEYS.TRAINING_PLANS, Array.isArray(payload.trainingPlans) ? payload.trainingPlans : []);
       this.setItem(STORAGE_KEYS.GROUPS, Array.isArray(payload.groups) ? payload.groups : []);
       this.setItem(STORAGE_KEYS.MULTI_GROUPS, Array.isArray(payload.multiGroups) ? payload.multiGroups : []);
+      this.setItem(STORAGE_KEYS.TRIAL_MEETS, Array.isArray(payload.trials?.meets) ? payload.trials.meets : []);
+      this.setItem(STORAGE_KEYS.TRIAL_ATHLETES, Array.isArray(payload.trials?.athletes) ? payload.trials.athletes : []);
+      this.setItem(
+        STORAGE_KEYS.TRIAL_PERFORMANCES,
+        Array.isArray(payload.trials?.performances) ? payload.trials.performances : []
+      );
       localStorage.removeItem('athletics_active_squad_athletes');
       if (payload.scoringConfig) {
         this.setItem(STORAGE_KEYS.CONFIG, payload.scoringConfig);
@@ -870,8 +983,14 @@ class LocalStorageDB {
     const cleanEmail = email.toLowerCase().trim();
     const vault = this.getAccountVault(cleanEmail);
 
-    const cloudAthletesCount = cloudBackup?.athletes?.length ?? 0;
-    const vaultAthletesCount = vault?.athletes?.length ?? 0;
+    const cloudAthletesCount =
+      (cloudBackup?.athletes?.length ?? 0) +
+      (cloudBackup?.trials?.athletes?.length ?? 0) +
+      (cloudBackup?.trials?.performances?.length ?? 0);
+    const vaultAthletesCount =
+      (vault?.athletes?.length ?? 0) +
+      (vault?.trials?.athletes?.length ?? 0) +
+      (vault?.trials?.performances?.length ?? 0);
     const cloudMs = cloudBackup?.timestamp ? Date.parse(cloudBackup.timestamp) || 0 : 0;
     const vaultMs = vault?.timestamp ? Date.parse(vault.timestamp) || 0 : 0;
     const adminMs = cloudBackup?.adminModifiedAt ? Date.parse(cloudBackup.adminModifiedAt) || 0 : 0;

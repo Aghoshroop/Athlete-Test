@@ -41,6 +41,9 @@ import { CinematicSplashModal } from '@/components/splash/cinematic-splash-modal
 import { CloudSyncModal } from '@/components/system/cloud-sync-modal';
 import { ZoneSelectorPage } from '@/components/zones/zone-selector-page';
 import { AdminCommandCenter } from '@/components/admin/admin-command-center';
+import { EventTrialsWorkspace } from '@/components/trials/event-trials-workspace';
+import { TrialPrintModal } from '@/components/trials/trial-print-modal';
+import { RankedTrialSheet, TrialMeet } from '@/types/trials';
 import { isSystemAdminEmail, isValidCoachGmail, resolveUserRoleForEmail } from '@/lib/admin/admin-config';
 
 import {
@@ -90,6 +93,18 @@ export default function Home() {
     db.getReportDesignConfig()
   );
   const [isCloudSyncOpen, setIsCloudSyncOpen] = useState(false);
+  const [trialsVersion, setTrialsVersion] = useState(0);
+  const [trialPrintState, setTrialPrintState] = useState<{
+    isOpen: boolean;
+    meet: TrialMeet | null;
+    sheets: RankedTrialSheet[];
+    initialSheetKey?: string | null;
+  }>({
+    isOpen: false,
+    meet: null,
+    sheets: [],
+    initialSheetKey: null,
+  });
 
   // Cinematic Splash & Coach Roster Gate State
   const [isSplashOpen, setIsSplashOpen] = useState(false);
@@ -182,8 +197,8 @@ export default function Home() {
       }
 
       if (effectiveEmail && effectiveEmail.includes('@')) {
-        // Persist any local athletes already in browser into this email's vault + heal cloud
-        if (db.getAthletes().length > 0) {
+        // Persist any local athletes or trials already in browser into this email's vault + heal cloud
+        if (db.getAthletes().length > 0 || db.getTrialAthletes().length > 0) {
           db.saveWorkspaceToVault(effectiveEmail, savedCoach.trim());
           db.syncToCloud(effectiveEmail, savedCoach.trim())
             .then((res) => {
@@ -224,13 +239,14 @@ export default function Home() {
       'athletes',
       'fitness',
       'competitions',
+      'trials',
       'benchmarks',
       'intelligence',
       'reports',
       'system',
     ];
     if (tabParam && validTabs.includes(tabParam as ActiveTab)) {
-      if (!(savedZone === 'multi_sports' && tabParam === 'competitions')) {
+      if (!(savedZone === 'multi_sports' && (tabParam === 'competitions' || tabParam === 'trials'))) {
         setActiveTab(tabParam as ActiveTab);
       }
     }
@@ -376,7 +392,7 @@ export default function Home() {
       squad: 'all',
       status: 'all',
     });
-    if (zone === 'multi_sports' && activeTab === 'competitions') {
+    if (zone === 'multi_sports' && (activeTab === 'competitions' || activeTab === 'trials')) {
       setActiveTab('dashboard');
     }
   };
@@ -410,6 +426,7 @@ export default function Home() {
     setAssessments(db.getAssessments());
     setCompetitions(db.getCompetitions());
     setPerformances(db.getPerformanceRecords());
+    setTrialsVersion((v) => v + 1);
   };
 
   // Athlete Management handlers
@@ -1268,6 +1285,24 @@ export default function Home() {
                 </div>
               )}
 
+              {/* TAB 4B: EVENT-WISE SELECTION TRIALS (Track & Field Only) */}
+              {activeTab === 'trials' && resolvedZone === 'track_and_field' && (
+                <EventTrialsWorkspace
+                  key={trialsVersion}
+                  existingAthletes={zoneAthletes}
+                  clubName={organizationName}
+                  theme={theme}
+                  onOpenPrintModal={(meet, sheets, initialSheetKey) =>
+                    setTrialPrintState({
+                      isOpen: true,
+                      meet,
+                      sheets,
+                      initialSheetKey: initialSheetKey ?? null,
+                    })
+                  }
+                />
+              )}
+
               {/* TAB 5: SCIENTIFIC NORMS & TEST LIBRARY */}
               {activeTab === 'benchmarks' && (
                 <div className="space-y-6">
@@ -1629,6 +1664,22 @@ export default function Home() {
         onClose={() => setIsCloudSyncOpen(false)}
         onDataRestored={refreshData}
         currentEmail={currentUser.email}
+      />
+
+      {/* 13. Event Trials Print Packet Modal (1 Page = 1 Event + 1 Age Group) */}
+      <TrialPrintModal
+        key={`${trialPrintState.meet?.id || 'none'}-${trialPrintState.initialSheetKey || 'all'}-${trialPrintState.isOpen ? '1' : '0'}`}
+        isOpen={trialPrintState.isOpen}
+        onClose={() =>
+          setTrialPrintState((prev) => ({
+            ...prev,
+            isOpen: false,
+          }))
+        }
+        meet={trialPrintState.meet}
+        sheets={trialPrintState.sheets}
+        initialSheetKey={trialPrintState.initialSheetKey}
+        clubName={organizationName}
       />
     </div>
   );

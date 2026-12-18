@@ -1,0 +1,497 @@
+import {
+  ALL_COMPETITION_GROUPS,
+  COMPETITION_GROUPS_INFO,
+  CompetitionGroupCategory,
+} from '@/types/athlete';
+import { AthleticsEventDefinition } from '@/types/athletics';
+import {
+  RankedTrialRow,
+  RankedTrialSheet,
+  TrialAthleteEntry,
+  TrialMeet,
+  TrialPerformanceEntry,
+  TrialPerformanceStatus,
+} from '@/types/trials';
+import { SEED_ATHLETICS_EVENTS } from '@/lib/data/seed-events';
+import {
+  filterEventForCategory,
+  resolveEventCategoryParameters,
+} from '@/lib/data/event-category-helpers';
+import { evaluateCategoryPerformance } from '@/lib/scoring/wa-points';
+
+export const BOYS_MEN_GROUP_ORDER: CompetitionGroupCategory[] = ALL_COMPETITION_GROUPS.filter(
+  (g) => COMPETITION_GROUPS_INFO[g].sex === 'male'
+);
+
+export const GIRLS_WOMEN_GROUP_ORDER: CompetitionGroupCategory[] = ALL_COMPETITION_GROUPS.filter(
+  (g) => COMPETITION_GROUPS_INFO[g].sex === 'female'
+);
+
+/**
+ * Formats a trial numeric mark cleanly:
+ * - Track < 60s -> "10.84s", Track >= 60s -> "2:04.51"
+ * - Field -> "6.84m"
+ * - Points -> "1420 pts"
+ */
+export function formatTrialMark(
+  mark: number | undefined,
+  unit: AthleticsEventDefinition['unit'],
+  status: TrialPerformanceStatus = 'OK'
+): string {
+  if (status !== 'OK') return status;
+  if (mark === undefined || !Number.isFinite(mark) || mark <= 0) return '—';
+
+  if (unit === 'points') {
+    return `${Math.round(mark)} pts`;
+  }
+  if (unit === 'meters') {
+    return `${mark.toFixed(2)}m`;
+  }
+  // seconds
+  if (mark < 60) {
+    return `${mark.toFixed(2)}s`;
+  }
+  const totalSeconds = mark;
+  const hours = Math.floor(totalSeconds / 3600);
+  const remAfterHours = totalSeconds - hours * 3600;
+  const minutes = Math.floor(remAfterHours / 60);
+  const seconds = remAfterHours - minutes * 60;
+  const secStr = seconds.toFixed(2).padStart(5, '0');
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, '0')}:${secStr}`;
+  }
+  return `${minutes}:${secStr}`;
+}
+
+/**
+ * Parses either plain decimal numbers ("11.24", "6.85") or MM:SS.xx / HH:MM:SS.xx strings ("1:54.30")
+ * into raw numeric seconds / meters / points.
+ */
+export function parseTrialMarkInput(
+  rawInput: string,
+  unit: AthleticsEventDefinition['unit']
+): number | undefined {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return undefined;
+
+  if (unit === 'seconds' && trimmed.includes(':')) {
+    const parts = trimmed.split(':').map((p) => Number(p.trim()));
+    if (parts.some((n) => !Number.isFinite(n) || n < 0)) return undefined;
+    if (parts.length === 2) {
+      const [m, s] = parts;
+      const val = m * 60 + s;
+      return val > 0 ? Number(val.toFixed(3)) : undefined;
+    }
+    if (parts.length === 3) {
+      const [h, m, s] = parts;
+      const val = h * 3600 + m * 60 + s;
+      return val > 0 ? Number(val.toFixed(3)) : undefined;
+    }
+    return undefined;
+  }
+
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
+  return parsed;
+}
+
+export function extractValidAttempts(
+  attempts: Array<number | null | undefined> | undefined
+): number[] {
+  if (!Array.isArray(attempts)) return [];
+  return attempts.filter((n): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0);
+}
+
+export function deriveBestFromEntry(
+  entry: TrialPerformanceEntry | undefined,
+  measurementDirection: AthleticsEventDefinition['measurementDirection']
+): {
+  bestMark?: number;
+  sortedAttemptsDesc: number[];
+} {
+  if (!entry || entry.status !== 'OK') {
+    return { bestMark: undefined, sortedAttemptsDesc: [] };
+  }
+  const validAttempts = extractValidAttempts(entry.attempts);
+  if (validAttempts.length > 0) {
+    const sorted = [...validAttempts].sort((a, b) =>
+      measurementDirection === 'lower_is_better' ? a - b : b - a
+    );
+    return {
+      bestMark: sorted[0],
+      sortedAttemptsDesc: sorted,
+    };
+  }
+  if (typeof entry.rawMark === 'number' && Number.isFinite(entry.rawMark) && entry.rawMark > 0) {
+    return {
+      bestMark: entry.rawMark,
+      sortedAttemptsDesc: [entry.rawMark],
+    };
+  }
+  return { bestMark: undefined, sortedAttemptsDesc: [] };
+}
+
+const NON_FINISH_ORDER: Record<TrialPerformanceStatus, number> = {
+  OK: 0,
+  NM: 1,
+  DQ: 2,
+  DNF: 3,
+  DNS: 4,
+};
+
+/**
+ * Ranks all athletes enrolled in a single (CompetitionGroupCategory + Event) trial sheet
+ * top-to-last using World Athletics competition ranking (1, 2, 2, 4) and second/third-best
+ * field attempt tie-breakers where attempts are recorded.
+ */
+export function rankTrialSheetEntries(
+  eventDef: AthleticsEventDefinition,
+  competitionCategory: CompetitionGroupCategory,
+  athletesInEvent: TrialAthleteEntry[],
+  performanceByAthleteId: Map<string, TrialPerformanceEntry>
+): RankedTrialRow[] {
+  const dir = eventDef.measurementDirection;
+  const resolvedParams = resolveEventCategoryParameters(eventDef, competitionCategory);
+
+  let headerSpecLabel: string | undefined;
+  if (resolvedParams?.implementSpec) {
+    headerSpecLabel = resolvedParams.implementSpec;
+  } else if (resolvedParams?.hurdleHeightM !== undefined) {
+    headerSpecLabel = `${resolvedParams.hurdleHeightM} m Hurdle Height${
+      resolvedParams.hurdleSpacing ? ` · ${resolvedParams.hurdleSpacing}` : ''
+    }`;
+  } else if (resolvedParams?.implementWeightKg !== undefined) {
+    headerSpecLabel = `${resolvedParams.implementWeightKg} kg Implement`;
+  }
+
+  interface SortCandidate {
+    athlete: TrialAthleteEntry;
+    entry?: TrialPerformanceEntry;
+    status: TrialPerformanceStatus;
+    hasLegalMark: boolean;
+    bestMark?: number;
+    sortedAttempts: number[];
+    secondBest?: number;
+    thirdBest?: number;
+    evalResult?: ReturnType<typeof evaluateCategoryPerformance>;
+  }
+
+  const candidates: SortCandidate[] = athletesInEvent.map((athlete) => {
+    const entry = performanceByAthleteId.get(athlete.id);
+    const status: TrialPerformanceStatus = entry?.status ?? 'OK';
+    const { bestMark, sortedAttemptsDesc } = deriveBestFromEntry(entry, dir);
+    const hasLegalMark = status === 'OK' && bestMark !== undefined && bestMark > 0;
+
+    let evalResult: ReturnType<typeof evaluateCategoryPerformance> | undefined;
+    if (hasLegalMark && bestMark !== undefined) {
+      evalResult = evaluateCategoryPerformance(
+        eventDef.code,
+        bestMark,
+        competitionCategory,
+        eventDef.isWindApplicable ? entry?.windMps : undefined,
+        entry?.timingMethod ?? 'FAT'
+      );
+    }
+
+    return {
+      athlete,
+      entry,
+      status,
+      hasLegalMark,
+      bestMark,
+      sortedAttempts: sortedAttemptsDesc,
+      secondBest: sortedAttemptsDesc[1],
+      thirdBest: sortedAttemptsDesc[2],
+      evalResult,
+    };
+  });
+
+  candidates.sort((a, b) => {
+    // 1. Valid OK marks always rank above pending or DNS/DNF/DQ/NM
+    if (a.hasLegalMark && !b.hasLegalMark) return -1;
+    if (!a.hasLegalMark && b.hasLegalMark) return 1;
+
+    if (a.hasLegalMark && b.hasLegalMark && a.bestMark !== undefined && b.bestMark !== undefined) {
+      // Compare effective mark if hand-timed conversion applies on track sprints?
+      // Primary trial rank compares primary best mark (or effectiveMark when mixed FAT/hand).
+      const markA =
+        eventDef.unit === 'seconds' && a.entry?.timingMethod === 'hand' && a.evalResult
+          ? a.evalResult.effectiveMark
+          : a.bestMark;
+      const markB =
+        eventDef.unit === 'seconds' && b.entry?.timingMethod === 'hand' && b.evalResult
+          ? b.evalResult.effectiveMark
+          : b.bestMark;
+
+      if (Math.abs(markA - markB) > 1e-6) {
+        return dir === 'lower_is_better' ? markA - markB : markB - markA;
+      }
+
+      // Field attempts tie-break: 2nd best, then 3rd best
+      if (dir === 'higher_is_better') {
+        const sA = a.secondBest ?? -1;
+        const sB = b.secondBest ?? -1;
+        if (Math.abs(sA - sB) > 1e-6) return sB - sA;
+
+        const tA = a.thirdBest ?? -1;
+        const tB = b.thirdBest ?? -1;
+        if (Math.abs(tA - tB) > 1e-6) return tB - tA;
+      }
+
+      // Exact tie -> alphabetical fallback
+      return a.athlete.fullName.localeCompare(b.athlete.fullName);
+    }
+
+    // 2. Non-legal rows: pending ('OK' with no mark) vs NM / DQ / DNF / DNS
+    const aHasEntryStatus = a.status !== 'OK';
+    const bHasEntryStatus = b.status !== 'OK';
+    if (aHasEntryStatus && !bHasEntryStatus) return -1;
+    if (!aHasEntryStatus && bHasEntryStatus) return 1;
+
+    if (a.status !== b.status) {
+      return NON_FINISH_ORDER[a.status] - NON_FINISH_ORDER[b.status];
+    }
+
+    return a.athlete.fullName.localeCompare(b.athlete.fullName);
+  });
+
+  // Assign standard competition ranking (1, 2, 2, 4) among legal finishers
+  let previousTuple: { mark: number; second: number; third: number } | null = null;
+  let previousRank = 0;
+
+  return candidates.map((cand, index): RankedTrialRow => {
+    let rank: number | null = null;
+    let rankDisplay = cand.status === 'OK' ? '—' : cand.status;
+
+    if (cand.hasLegalMark && cand.bestMark !== undefined) {
+      const effective =
+        eventDef.unit === 'seconds' && cand.entry?.timingMethod === 'hand' && cand.evalResult
+          ? cand.evalResult.effectiveMark
+          : cand.bestMark;
+      const second = dir === 'higher_is_better' ? cand.secondBest ?? -1 : -1;
+      const third = dir === 'higher_is_better' ? cand.thirdBest ?? -1 : -1;
+
+      const isTieWithPrev =
+        previousTuple !== null &&
+        Math.abs(previousTuple.mark - effective) <= 1e-6 &&
+        Math.abs(previousTuple.second - second) <= 1e-6 &&
+        Math.abs(previousTuple.third - third) <= 1e-6;
+
+      rank = isTieWithPrev ? previousRank : index + 1;
+      previousRank = rank;
+      previousTuple = { mark: effective, second, third };
+      rankDisplay = String(rank);
+    }
+
+    const attemptsFormatted = cand.entry?.attempts?.map((a) =>
+      typeof a === 'number' && Number.isFinite(a) && a > 0
+        ? formatTrialMark(a, eventDef.unit, 'OK')
+        : 'X'
+    );
+
+    const bestMarkFormatted = formatTrialMark(cand.bestMark, eventDef.unit, cand.status);
+
+    return {
+      rank,
+      rankDisplay,
+      athlete: cand.athlete,
+      entry: cand.entry,
+      eventDef,
+      competitionCategory,
+      bestMark: cand.bestMark,
+      bestMarkFormatted,
+      attemptsFormatted,
+      tieBreakSecondBest: cand.secondBest,
+      tieBreakThirdBest: cand.thirdBest,
+      windMps: eventDef.isWindApplicable ? cand.entry?.windMps : undefined,
+      timingMethod: cand.entry?.timingMethod,
+      status: cand.status,
+      waPoints: cand.evalResult?.waPoints,
+      categoryTier: cand.evalResult?.categoryTier,
+      categoryPercentile: cand.evalResult?.categoryPercentile,
+      implementOrHurdleLabel: cand.evalResult?.implementOrHurdleLabel ?? headerSpecLabel,
+      notes: cand.entry?.notes,
+    };
+  });
+}
+
+/**
+ * Generates strictly separated result sheets where EVERY sheet equals ONE Event + ONE Age Group
+ * (and Boys/Men vs Girls/Women are never mixed).
+ * Only athletes who explicitly included that eventId in their trial selection are included.
+ */
+export function buildGroupWiseEventSheets(
+  meetId: string,
+  athletes: TrialAthleteEntry[],
+  performances: TrialPerformanceEntry[],
+  eventCatalog: AthleticsEventDefinition[] = SEED_ATHLETICS_EVENTS
+): RankedTrialSheet[] {
+  const meetAthletes = athletes.filter((a) => a.meetId === meetId);
+  const meetPerformances = performances.filter((p) => p.meetId === meetId);
+  const eventIndexMap = new Map<string, number>();
+  eventCatalog.forEach((evt, idx) => eventIndexMap.set(evt.id, idx));
+  const eventById = new Map<string, AthleticsEventDefinition>();
+  eventCatalog.forEach((evt) => eventById.set(evt.id, evt));
+
+  const sheets: RankedTrialSheet[] = [];
+
+  for (const competitionCategory of ALL_COMPETITION_GROUPS) {
+    const groupMeta = COMPETITION_GROUPS_INFO[competitionCategory];
+    const groupAthletes = meetAthletes.filter(
+      (a) => a.competitionCategory === competitionCategory
+    );
+    if (groupAthletes.length === 0) continue;
+
+    // Collect only the events selected by athletes in this exact age group
+    const activeEventIds = new Set<string>();
+    for (const athlete of groupAthletes) {
+      for (const evtId of athlete.selectedEventIds) {
+        const evt = eventById.get(evtId);
+        if (evt && filterEventForCategory(evt, competitionCategory)) {
+          activeEventIds.add(evtId);
+        }
+      }
+    }
+
+    const orderedEventIds = Array.from(activeEventIds).sort(
+      (a, b) => (eventIndexMap.get(a) ?? 9999) - (eventIndexMap.get(b) ?? 9999)
+    );
+
+    for (const eventId of orderedEventIds) {
+      const eventDef = eventById.get(eventId);
+      if (!eventDef) continue;
+
+      const athletesInEvent = groupAthletes.filter((a) =>
+        a.selectedEventIds.includes(eventId)
+      );
+      if (athletesInEvent.length === 0) continue;
+
+      const perfMap = new Map<string, TrialPerformanceEntry>();
+      for (const p of meetPerformances) {
+        if (p.eventId === eventId && p.competitionCategory === competitionCategory) {
+          perfMap.set(p.trialAthleteId, p);
+        }
+      }
+
+      const rows = rankTrialSheetEntries(
+        eventDef,
+        competitionCategory,
+        athletesInEvent,
+        perfMap
+      );
+
+      const resolvedParams = resolveEventCategoryParameters(eventDef, competitionCategory);
+      let implementOrHurdleLabel: string | undefined;
+      if (resolvedParams?.implementSpec) {
+        implementOrHurdleLabel = resolvedParams.implementSpec;
+      } else if (resolvedParams?.hurdleHeightM !== undefined) {
+        implementOrHurdleLabel = `${resolvedParams.hurdleHeightM} m Hurdles${
+          resolvedParams.hurdleSpacing ? ` (${resolvedParams.hurdleSpacing})` : ''
+        }`;
+      } else if (resolvedParams?.implementWeightKg !== undefined) {
+        implementOrHurdleLabel = `${resolvedParams.implementWeightKg} kg Implement`;
+      }
+
+      sheets.push({
+        sheetKey: `${competitionCategory}__${eventId}`,
+        meetId,
+        competitionCategory,
+        categoryLabel: groupMeta.label,
+        categoryShortLabel: groupMeta.shortLabel,
+        categoryCode: groupMeta.code,
+        sex: groupMeta.sex,
+        ageDivision: groupMeta.division,
+        eventId,
+        eventCode: eventDef.code,
+        eventName: eventDef.name,
+        eventCategory: eventDef.category,
+        unit: eventDef.unit,
+        measurementDirection: eventDef.measurementDirection,
+        isWindApplicable: eventDef.isWindApplicable,
+        implementOrHurdleLabel,
+        qualifyingStandard: resolvedParams?.qualifyingStandard,
+        totalRegistered: athletesInEvent.length,
+        scoredCount: rows.filter((r) => r.rank !== null).length,
+        rows,
+      });
+    }
+  }
+
+  return sheets;
+}
+
+function escapeCsvCell(value: string | number | undefined): string {
+  if (value === undefined || value === null) return '';
+  const str = String(value);
+  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function exportTrialSheetToCsv(sheet: RankedTrialSheet, meet?: TrialMeet): string {
+  const lines: string[] = [];
+  lines.push(
+    [
+      escapeCsvCell(meet?.name || 'Event Selection Trials'),
+      escapeCsvCell(meet?.venue || ''),
+      escapeCsvCell(meet?.date || ''),
+    ].join(',')
+  );
+  lines.push(
+    [
+      escapeCsvCell(`Age Group: ${sheet.categoryLabel}`),
+      escapeCsvCell(`Event: ${sheet.eventName}`),
+      escapeCsvCell(sheet.implementOrHurdleLabel || ''),
+    ].join(',')
+  );
+  lines.push('');
+
+  const headers = [
+    'Rank',
+    'Bib / Chest No.',
+    'Athlete Name',
+    'Club / Squad',
+    'Age Group',
+    'Event',
+    'Best Mark',
+    ...(sheet.unit === 'meters' ? ['Attempt 1', 'Attempt 2', 'Attempt 3'] : []),
+    ...(sheet.isWindApplicable ? ['Wind (m/s)'] : []),
+    ...(sheet.unit === 'seconds' ? ['Timing'] : []),
+    'WA / NIDJAM Pts',
+    'Standard Tier',
+    'Status',
+  ];
+  lines.push(headers.map(escapeCsvCell).join(','));
+
+  for (const row of sheet.rows) {
+    const attemptCells =
+      sheet.unit === 'meters'
+        ? [0, 1, 2].map((i) => row.attemptsFormatted?.[i] ?? '')
+        : [];
+    const base = [
+      row.rankDisplay,
+      row.athlete.bibNumber,
+      row.athlete.fullName,
+      row.athlete.clubOrSquad || '',
+      sheet.categoryLabel,
+      sheet.eventName,
+      row.bestMarkFormatted,
+      ...attemptCells,
+      ...(sheet.isWindApplicable
+        ? [row.windMps !== undefined ? row.windMps.toFixed(1) : '']
+        : []),
+      ...(sheet.unit === 'seconds' ? [row.timingMethod || 'FAT'] : []),
+      row.waPoints !== undefined && row.rank !== null ? row.waPoints : '',
+      row.categoryTier || '',
+      row.status,
+    ];
+    lines.push(base.map(escapeCsvCell).join(','));
+  }
+
+  return lines.join('\r\n');
+}
+
+export function exportAllTrialSheetsToCsv(sheets: RankedTrialSheet[], meet?: TrialMeet): string {
+  return sheets.map((s) => exportTrialSheetToCsv(s, meet)).join('\r\n\r\n');
+}

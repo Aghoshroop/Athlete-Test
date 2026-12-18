@@ -17,11 +17,14 @@ import {
   Layers,
 } from 'lucide-react';
 
+import { ListOrdered as TrialsListIcon } from 'lucide-react';
+
 export type ActiveTab =
   | 'dashboard'
   | 'athletes'
   | 'fitness'
   | 'competitions'
+  | 'trials'
   | 'benchmarks'
   | 'intelligence'
   | 'reports'
@@ -76,6 +79,13 @@ export function Sidebar({
             shortLabel: 'WA Points',
             icon: Trophy,
             description: 'Track FAT, field & decathlon',
+          },
+          {
+            id: 'trials' as ActiveTab,
+            label: 'Event Trials',
+            shortLabel: 'Trials',
+            icon: TrialsListIcon,
+            description: 'Group & event-wise auto ranking',
           },
         ]
       : []),
