@@ -38,13 +38,13 @@ export function TrialResultSheetCard({
   return (
     <section
       className={`trial-result-page bg-white text-slate-900 border border-slate-300 shadow-sm ${
-        forPrint ? 'p-5 sm:p-7 rounded-none' : 'rounded-2xl p-5 sm:p-7 shadow-md'
+        forPrint ? 'p-4 sm:p-7 rounded-none' : 'rounded-2xl p-3.5 sm:p-7 shadow-md'
       }`}
     >
       {/* Screen-only Sheet Utility Bar */}
       {!forPrint && (onPrintSingleSheet || onExportCsv) && (
-        <div className="no-print flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-200">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-600">
+        <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 mb-4 border-b border-slate-200">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600">
             <span
               className={`px-2 py-0.5 rounded-md border ${accentSoft} text-[11px] uppercase tracking-wider`}
             >
@@ -56,14 +56,14 @@ export function TrialResultSheetCard({
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
             {onExportCsv && (
               <button
                 type="button"
                 onClick={() => onExportCsv(sheet)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5" />
+                <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                 Export CSV
               </button>
             )}
@@ -71,10 +71,10 @@ export function TrialResultSheetCard({
               <button
                 type="button"
                 onClick={() => onPrintSingleSheet(sheet)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
               >
-                <Printer className="w-3.5 h-3.5" />
-                Print This Sheet
+                <Printer className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                Print Sheet
               </button>
             )}
           </div>
@@ -160,8 +160,97 @@ export function TrialResultSheetCard({
         </div>
       </div>
 
-      {/* Auto-Ranked Top-to-Last Results Table */}
-      <div className="overflow-x-auto rounded-xl border border-slate-300">
+      {/* Mobile Zero-Horizontal-Scroll Ranked List (< sm screens when viewing interactively) */}
+      {!forPrint && (
+        <div className="sm:hidden no-print space-y-2">
+          {sheet.rows.map((row) => {
+            const isTop1 = row.rank === 1;
+            const isTop2 = row.rank === 2;
+            const isTop3 = row.rank === 3;
+            const rankBadgeClass = isTop1
+              ? 'bg-amber-400 text-slate-950 border-amber-500'
+              : isTop2
+              ? 'bg-slate-300 text-slate-900 border-slate-400'
+              : isTop3
+              ? 'bg-orange-300 text-slate-950 border-orange-400'
+              : row.rank !== null
+              ? 'bg-slate-100 text-slate-800 border-slate-300'
+              : 'bg-rose-50 text-rose-700 border-rose-200';
+
+            return (
+              <div
+                key={`mobile-${row.athlete.id}`}
+                className={`rounded-xl border p-3 flex items-center justify-between gap-3 ${
+                  isTop1
+                    ? 'bg-amber-50/90 border-amber-300'
+                    : isTop2
+                    ? 'bg-slate-50 border-slate-300'
+                    : isTop3
+                    ? 'bg-orange-50/70 border-orange-200'
+                    : 'bg-white border-slate-200'
+                }`}
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <span
+                    className={`inline-flex items-center justify-center gap-1 min-w-[2.4rem] px-2 py-1 rounded-lg border font-black text-xs shrink-0 mt-0.5 ${rankBadgeClass}`}
+                  >
+                    {isTop1 && <Medal className="w-3 h-3" />}
+                    {row.rankDisplay}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="font-black text-sm text-slate-900 truncate">
+                      {row.athlete.fullName}
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-500 truncate">
+                      Bib #{row.athlete.bibNumber || '—'}
+                      {row.athlete.clubOrSquad ? ` • ${row.athlete.clubOrSquad}` : ''}
+                    </div>
+                    {showAttempts && row.attemptsFormatted && row.attemptsFormatted.length > 0 && (
+                      <div className="text-[10px] font-mono text-slate-500 mt-1">
+                        Att: {row.attemptsFormatted.slice(0, 3).join(' | ')}
+                      </div>
+                    )}
+                    {row.rank !== null && row.categoryTier && (
+                      <div className="text-[10px] font-bold text-slate-600 mt-0.5">
+                        {row.categoryTier}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="text-right shrink-0">
+                  <div className="font-mono font-black text-base text-slate-950">
+                    {row.bestMarkFormatted}
+                  </div>
+                  <div className="flex items-center justify-end gap-1.5 mt-0.5 text-[10px] font-bold text-slate-500">
+                    {sheet.unit === 'seconds' && (
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 uppercase">
+                        {row.timingMethod || 'FAT'}
+                      </span>
+                    )}
+                    {sheet.isWindApplicable && row.windMps !== undefined && (
+                      <span className="font-mono">
+                        {row.windMps > 0 ? '+' : ''}
+                        {row.windMps.toFixed(1)}
+                      </span>
+                    )}
+                    {row.rank !== null && row.waPoints !== undefined && row.waPoints > 0 && (
+                      <span className="text-emerald-700 font-black">{row.waPoints} pts</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Auto-Ranked Top-to-Last Results Table (Always rendered for sm+ & Print PDF) */}
+      <div
+        className={`overflow-x-auto rounded-xl border border-slate-300 ${
+          forPrint ? 'block' : 'hidden sm:block print:block'
+        }`}
+      >
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             <tr className="bg-slate-100 text-slate-700 border-b border-slate-300">
@@ -289,7 +378,7 @@ export function TrialResultSheetCard({
       </div>
 
       {/* Footer Sign-Off Strip */}
-      <div className="mt-5 pt-4 border-t border-slate-300 grid grid-cols-3 gap-4 text-[11px] text-slate-600">
+      <div className="mt-5 pt-4 border-t border-slate-300 grid grid-cols-1 sm:grid-cols-3 gap-4 text-[11px] text-slate-600">
         <div>
           <div className="font-bold text-slate-800 flex items-center gap-1">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />

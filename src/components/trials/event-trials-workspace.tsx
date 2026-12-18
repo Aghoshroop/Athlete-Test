@@ -38,6 +38,8 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Download,
   Edit3,
@@ -48,6 +50,7 @@ import {
   Plus,
   Printer,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   UserPlus,
@@ -121,6 +124,215 @@ function matchesEventCategoryFilter(
     );
   }
   return true;
+}
+
+interface RosterGroupBucket {
+  category: CompetitionGroupCategory;
+  meta: (typeof COMPETITION_GROUPS_INFO)[CompetitionGroupCategory];
+  athletes: TrialAthleteEntry[];
+}
+
+interface RosterSectionCardProps {
+  sectionTitle: string;
+  sex: SexGroup;
+  groups: RosterGroupBucket[];
+  emptyMessage: string;
+  isLight: boolean;
+  cardCls: string;
+  mutedTextCls: string;
+  eventById: Map<string, (typeof SEED_ATHLETICS_EVENTS)[number]>;
+  meetPerformances: TrialPerformanceEntry[];
+  onJumpToScoreSheet: (category: CompetitionGroupCategory, eventId: string) => void;
+  onEditAthlete: (ath: TrialAthleteEntry) => void;
+  onDeleteAthlete: (athId: string) => void;
+}
+
+function RosterSectionCard({
+  sectionTitle,
+  sex,
+  groups,
+  emptyMessage,
+  isLight,
+  cardCls,
+  mutedTextCls,
+  eventById,
+  meetPerformances,
+  onJumpToScoreSheet,
+  onEditAthlete,
+  onDeleteAthlete,
+}: RosterSectionCardProps) {
+  const isFemale = sex === 'female';
+  const totalCount = groups.reduce((sum, g) => sum + g.athletes.length, 0);
+
+  return (
+    <div className={`rounded-2xl overflow-hidden ${cardCls}`}>
+      <div
+        className={`${
+          isFemale
+            ? 'bg-rose-950/85 border-b border-rose-800/60'
+            : 'bg-indigo-950/85 border-b border-indigo-800/60'
+        } px-4 py-3 flex items-center justify-between`}
+      >
+        <div className="flex items-center gap-2">
+          <span
+            className={`w-2.5 h-2.5 rounded-full ${isFemale ? 'bg-rose-400' : 'bg-indigo-400'}`}
+          />
+          <h4
+            className={`font-black text-xs sm:text-sm uppercase tracking-wider ${
+              isFemale ? 'text-rose-100' : 'text-indigo-100'
+            }`}
+          >
+            {sectionTitle}
+          </h4>
+        </div>
+        <span
+          className={`px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
+            isFemale
+              ? 'bg-rose-500/25 border-rose-400/30 text-rose-200'
+              : 'bg-indigo-500/25 border-indigo-400/30 text-indigo-200'
+          }`}
+        >
+          {totalCount} Athlete(s)
+        </span>
+      </div>
+
+      {groups.length === 0 ? (
+        <div className={`p-5 text-xs text-center ${mutedTextCls}`}>{emptyMessage}</div>
+      ) : (
+        <div className="divide-y divide-slate-800/60">
+          {groups.map((group) => (
+            <div key={group.category} className="p-3 sm:p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span
+                  className={`text-xs font-black uppercase tracking-wider ${
+                    isFemale
+                      ? isLight
+                        ? 'text-rose-700'
+                        : 'text-rose-300'
+                      : isLight
+                      ? 'text-indigo-700'
+                      : 'text-indigo-300'
+                  }`}
+                >
+                  {group.meta.label} ({group.athletes.length})
+                </span>
+                <span className={`text-[10px] ${mutedTextCls}`}>{group.meta.ageRule}</span>
+              </div>
+
+              <div className="space-y-2">
+                {group.athletes.map((ath) => (
+                  <div
+                    key={ath.id}
+                    className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                      isLight
+                        ? 'bg-slate-50 border-slate-200'
+                        : 'bg-slate-950/60 border-slate-800'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap min-w-0">
+                          <span
+                            className={`px-2 py-0.5 rounded font-mono text-xs font-black ${
+                              isFemale
+                                ? isLight
+                                  ? 'bg-rose-100 text-rose-800'
+                                  : 'bg-rose-500/20 text-rose-300'
+                                : isLight
+                                ? 'bg-indigo-100 text-indigo-800'
+                                : 'bg-indigo-500/20 text-indigo-300'
+                            }`}
+                          >
+                            #{ath.bibNumber}
+                          </span>
+                          <span className="font-bold text-sm sm:text-sm truncate">
+                            {ath.fullName}
+                          </span>
+                          {ath.clubOrSquad && (
+                            <span className={`text-[11px] truncate ${mutedTextCls}`}>
+                              ({ath.clubOrSquad})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {ath.selectedEventIds.map((evtId) => {
+                          const evt = eventById.get(evtId);
+                          if (!evt) return null;
+                          const perf = meetPerformances.find(
+                            (p) => p.trialAthleteId === ath.id && p.eventId === evtId
+                          );
+                          const { bestMark } = deriveBestFromEntry(
+                            perf,
+                            evt.measurementDirection
+                          );
+                          const markStr =
+                            perf && (perf.status !== 'OK' || bestMark !== undefined)
+                              ? formatTrialMark(bestMark, evt.unit, perf.status)
+                              : null;
+
+                          return (
+                            <button
+                              key={evtId}
+                              type="button"
+                              onClick={() => onJumpToScoreSheet(ath.competitionCategory, evtId)}
+                              className={`inline-flex items-center gap-1.5 px-2.5 min-h-[36px] sm:min-h-0 sm:py-1 rounded-lg text-xs font-bold border cursor-pointer transition-colors active:scale-95 ${
+                                markStr
+                                  ? isLight
+                                    ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
+                                    : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                  : isLight
+                                  ? 'bg-amber-50 border-amber-400 text-amber-950 hover:bg-amber-100'
+                                  : 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
+                              }`}
+                              title="Tap to enter mark for this event"
+                            >
+                              <span>{evt.name}</span>
+                              {markStr ? (
+                                <span className="font-mono text-[11px] font-black opacity-95">
+                                  • {markStr}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] opacity-75">• Enter</span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0 pt-1 sm:pt-0">
+                      <button
+                        type="button"
+                        onClick={() => onEditAthlete(ath)}
+                        className={`px-3 min-h-[40px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg border text-xs font-bold cursor-pointer active:scale-95 ${
+                          isLight
+                            ? 'border-slate-300 bg-white hover:border-amber-500 text-slate-800'
+                            : 'border-slate-700 hover:border-amber-400 text-slate-200'
+                        }`}
+                      >
+                        Edit Events
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteAthlete(ath.id)}
+                        aria-label={`Remove ${ath.fullName}`}
+                        className="inline-flex items-center justify-center gap-1 px-3 min-h-[40px] sm:min-h-0 sm:p-1.5 rounded-xl sm:rounded-lg text-rose-400 border border-rose-500/20 sm:border-transparent hover:bg-rose-500/15 text-xs font-bold cursor-pointer active:scale-95"
+                      >
+                        <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                        <span className="sm:hidden">Remove</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function EventTrialsWorkspace({
@@ -205,6 +417,13 @@ export function EventTrialsWorkspace({
   const [rosterSearch, setRosterSearch] = useState('');
   const [rosterDivisionFilter, setRosterDivisionFilter] = useState<AgeDivision | 'all'>('all');
   const [rosterEventFilter, setRosterEventFilter] = useState<string>('all');
+  const [rosterSexTab, setRosterSexTab] = useState<'all' | 'male' | 'female'>('all');
+
+  // --- Mobile-first ergonomics state ---
+  const [showMobileMeetActions, setShowMobileMeetActions] = useState(false);
+  const [mobileRegPanel, setMobileRegPanel] = useState<'form' | 'roster'>('form');
+  const [showFieldAttemptsInScore, setShowFieldAttemptsInScore] = useState(false);
+  const [savedFlashKey, setSavedFlashKey] = useState<string | null>(null);
 
   // --- Score Entry State ---
   const [selectedSheetKey, setSelectedSheetKey] = useState<string>('');
@@ -454,6 +673,7 @@ export function EventTrialsWorkspace({
     setRegDivision(ath.ageDivision);
     setRegEventIds(ath.selectedEventIds);
     setRegSourceAthleteId(ath.sourceAthleteId);
+    setMobileRegPanel('form');
     setSubView('register');
   };
 
@@ -597,6 +817,11 @@ export function EventTrialsWorkspace({
 
     db.saveTrialPerformance(updated);
     setTrialPerformances(db.getTrialPerformances());
+    const flashId = `${row.athlete.id}::${sheet.eventId}`;
+    setSavedFlashKey(flashId);
+    setTimeout(() => {
+      setSavedFlashKey((prev) => (prev === flashId ? null : prev));
+    }, 1500);
   };
 
   // --- Result View Filtered Sheets ---
@@ -689,18 +914,32 @@ export function EventTrialsWorkspace({
   }, [existingAthletes, importQuery]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5 pb-24 md:pb-4">
       {/* Top Meet Command Header */}
-      <div className={`rounded-2xl p-4 sm:p-5 ${cardCls}`}>
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className={`rounded-2xl p-3.5 sm:p-5 ${cardCls}`}>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
           <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[11px] font-black uppercase tracking-wider">
-                Event-Wise Selection Trials
-              </span>
-              <span className={`text-xs font-medium ${mutedTextCls}`}>
-                All Age Groups (Senior · U20 · U18 · U16 · U14) • Boys & Girls Separate • Auto-Ranked
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[11px] font-black uppercase tracking-wider">
+                  Event-Wise Trials
+                </span>
+                <span className={`hidden sm:inline text-xs font-medium ${mutedTextCls}`}>
+                  All Age Groups (Senior · U20 · U18 · U16 · U14) • Boys & Girls Separate • Auto-Ranked
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMobileMeetActions((v) => !v)}
+                className={`md:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer ${
+                  isLight
+                    ? 'border-slate-300 bg-slate-50 text-slate-800'
+                    : 'border-slate-700 bg-slate-800 text-slate-200'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400" />
+                {showMobileMeetActions ? 'Hide Tools' : 'Meet & Print'}
+              </button>
             </div>
 
             {isEditingMeet ? (
@@ -710,7 +949,7 @@ export function EventTrialsWorkspace({
                   value={editMeetName}
                   onChange={(e) => setEditMeetName(e.target.value)}
                   placeholder="Trial Meet Name"
-                  className={`px-3 py-1.5 rounded-lg text-sm font-bold ${inputCls}`}
+                  className={`px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-sm font-bold flex-1 min-w-[200px] ${inputCls}`}
                   required
                 />
                 <input
@@ -718,30 +957,30 @@ export function EventTrialsWorkspace({
                   value={editMeetVenue}
                   onChange={(e) => setEditMeetVenue(e.target.value)}
                   placeholder="Venue"
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium ${inputCls}`}
+                  className={`px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-medium flex-1 min-w-[160px] ${inputCls}`}
                 />
                 <input
                   type="date"
                   value={editMeetDate}
                   onChange={(e) => setEditMeetDate(e.target.value)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium ${inputCls}`}
+                  className={`px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-medium ${inputCls}`}
                 />
                 <button
                   type="submit"
-                  className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
+                  className="px-4 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
                 >
                   Save
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsEditingMeet(false)}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-600 text-xs font-semibold cursor-pointer"
+                  className="px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg border border-slate-600 text-xs font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
               </form>
             ) : (
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={activeMeet.id}
                   onChange={(e) => {
@@ -749,7 +988,7 @@ export function EventTrialsWorkspace({
                     setSelectedSheetKey('');
                     setFocusedResultSheetKey('');
                   }}
-                  className={`rounded-xl px-3 py-1.5 text-base sm:text-lg font-black cursor-pointer ${inputCls}`}
+                  className={`rounded-xl px-3 min-h-[44px] sm:min-h-0 sm:py-1.5 text-base sm:text-lg font-black cursor-pointer max-w-full flex-1 sm:flex-initial ${inputCls}`}
                 >
                   {meets.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -757,88 +996,90 @@ export function EventTrialsWorkspace({
                     </option>
                   ))}
                 </select>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditMeetName(activeMeet.name);
-                    setEditMeetVenue(activeMeet.venue);
-                    setEditMeetDate(activeMeet.date);
-                    setIsEditingMeet(true);
-                  }}
-                  title="Edit trial meet details"
-                  className={`p-1.5 rounded-lg border ${
-                    isLight
-                      ? 'border-slate-200 hover:bg-slate-100 text-slate-600'
-                      : 'border-slate-700 hover:bg-slate-800 text-slate-300'
-                  } cursor-pointer`}
-                >
-                  <Edit3 className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsNewMeetOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-400 text-xs font-bold cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  New Trial Meet
-                </button>
-                {meets.length > 1 && (
+                <div className={`${showMobileMeetActions ? 'flex' : 'hidden'} md:flex flex-wrap items-center gap-2`}>
                   <button
                     type="button"
-                    onClick={handleDeleteMeet}
-                    title="Delete current trial meet"
-                    className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 cursor-pointer"
+                    onClick={() => {
+                      setEditMeetName(activeMeet.name);
+                      setEditMeetVenue(activeMeet.venue);
+                      setEditMeetDate(activeMeet.date);
+                      setIsEditingMeet(true);
+                    }}
+                    title="Edit trial meet details"
+                    className={`p-2 sm:p-1.5 rounded-xl sm:rounded-lg border min-h-[40px] sm:min-h-0 ${
+                      isLight
+                        ? 'border-slate-200 hover:bg-slate-100 text-slate-600'
+                        : 'border-slate-700 hover:bg-slate-800 text-slate-300'
+                    } cursor-pointer`}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Edit3 className="w-4 h-4" />
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => setIsNewMeetOpen((v) => !v)}
+                    className="inline-flex items-center gap-1 px-3 min-h-[40px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-400 text-xs font-bold cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    New Trial Meet
+                  </button>
+                  {meets.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={handleDeleteMeet}
+                      title="Delete current trial meet"
+                      className="p-2 sm:p-1.5 min-h-[40px] sm:min-h-0 rounded-xl sm:rounded-lg text-rose-400 hover:bg-rose-500/15 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
-            <div className={`flex flex-wrap items-center gap-4 text-xs ${mutedTextCls}`}>
-              <span className="inline-flex items-center gap-1">
+            <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-xs ${mutedTextCls}`}>
+              <span className="hidden sm:inline-flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-amber-400" />
                 {activeMeet.venue || 'Athletics Arena'}
               </span>
-              <span className="inline-flex items-center gap-1">
+              <span className="hidden sm:inline-flex items-center gap-1">
                 <Calendar className="w-3.5 h-3.5 text-sky-400" />
                 {activeMeet.date}
               </span>
               <span className="inline-flex items-center gap-1 font-semibold">
                 <Users className="w-3.5 h-3.5 text-emerald-400" />
-                {meetAthletes.length} Trial Athlete{meetAthletes.length === 1 ? '' : 's'}
+                {meetAthletes.length} Athlete{meetAthletes.length === 1 ? '' : 's'}
               </span>
               <span className="text-indigo-400 font-semibold">
-                {boysSheets.length} Boys/Men Sheet{boysSheets.length === 1 ? '' : 's'}
+                {boysSheets.length} Boys Sheets
               </span>
               <span className="text-rose-400 font-semibold">
-                {girlsSheets.length} Girls/Women Sheet{girlsSheets.length === 1 ? '' : 's'}
+                {girlsSheets.length} Girls Sheets
               </span>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className={`${showMobileMeetActions ? 'grid' : 'hidden'} md:flex grid-cols-2 items-center gap-2 shrink-0`}>
             <button
               type="button"
               disabled={allRankedSheets.length === 0}
               onClick={handleExportAllCsv}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+              className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                 isLight
                   ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-800'
                   : 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100'
               }`}
             >
               <Download className="w-4 h-4" />
-              Export All CSV
+              Export CSV
             </button>
             <button
               type="button"
               disabled={allRankedSheets.length === 0}
               onClick={() => onOpenPrintModal(activeMeet, allRankedSheets, null)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
+              className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
             >
               <Printer className="w-4 h-4" />
-              Print Packet (1 Page / Event)
+              Print Packet
             </button>
           </div>
         </div>
@@ -849,9 +1090,9 @@ export function EventTrialsWorkspace({
             onSubmit={handleCreateMeet}
             className={`mt-4 pt-4 border-t ${
               isLight ? 'border-slate-200' : 'border-slate-800'
-            } flex flex-wrap items-end gap-3`}
+            } flex flex-col sm:flex-row sm:flex-wrap sm:items-end gap-3`}
           >
-            <div>
+            <div className="flex-1 min-w-[200px]">
               <label className={`block text-[11px] font-bold mb-1 ${mutedTextCls}`}>
                 Trial Meet Title *
               </label>
@@ -860,18 +1101,18 @@ export function EventTrialsWorkspace({
                 value={newMeetName}
                 onChange={(e) => setNewMeetName(e.target.value)}
                 placeholder="e.g. District State Selection Trials"
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold w-64 ${inputCls}`}
+                className={`w-full px-3 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-semibold ${inputCls}`}
                 required
               />
             </div>
-            <div>
+            <div className="flex-1 min-w-[160px]">
               <label className={`block text-[11px] font-bold mb-1 ${mutedTextCls}`}>Venue</label>
               <input
                 type="text"
                 value={newMeetVenue}
                 onChange={(e) => setNewMeetVenue(e.target.value)}
                 placeholder="Stadium / Track"
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold w-48 ${inputCls}`}
+                className={`w-full px-3 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-semibold ${inputCls}`}
               />
             </div>
             <div>
@@ -880,35 +1121,37 @@ export function EventTrialsWorkspace({
                 type="date"
                 value={newMeetDate}
                 onChange={(e) => setNewMeetDate(e.target.value)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${inputCls}`}
+                className={`w-full px-3 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-semibold ${inputCls}`}
               />
             </div>
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
-            >
-              Create Meet
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsNewMeetOpen(false)}
-              className="px-3 py-2 rounded-lg border border-slate-600 text-xs font-semibold cursor-pointer"
-            >
-              Cancel
-            </button>
+            <div className="grid grid-cols-2 sm:flex gap-2">
+              <button
+                type="submit"
+                className="px-4 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl sm:rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
+              >
+                Create Meet
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsNewMeetOpen(false)}
+                className="px-3 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl sm:rounded-lg border border-slate-600 text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
           </form>
         )}
 
-        {/* Sub-view Switcher */}
+        {/* Sub-view Switcher (Full Labels on Desktop, 3-Across Clean Thumb Tabs on Mobile) */}
         <div
-          className={`mt-4 pt-3 border-t ${
+          className={`mt-3 pt-3 border-t ${
             isLight ? 'border-slate-200' : 'border-slate-800'
-          } flex flex-wrap items-center gap-2`}
+          } grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2`}
         >
           <button
             type="button"
             onClick={() => setSubView('register')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+            className={`inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2 sm:px-4 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer ${
               subView === 'register'
                 ? 'bg-amber-400 text-slate-950 shadow-sm'
                 : isLight
@@ -916,14 +1159,15 @@ export function EventTrialsWorkspace({
                 : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800'
             }`}
           >
-            <UserPlus className="w-4 h-4" />
-            1. Register & Roster ({meetAthletes.length})
+            <UserPlus className="w-4 h-4 shrink-0" />
+            <span className="sm:hidden">1. Roster ({meetAthletes.length})</span>
+            <span className="hidden sm:inline">1. Register & Roster ({meetAthletes.length})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setSubView('score')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+            className={`inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2 sm:px-4 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer ${
               subView === 'score'
                 ? 'bg-amber-400 text-slate-950 shadow-sm'
                 : isLight
@@ -931,14 +1175,15 @@ export function EventTrialsWorkspace({
                 : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800'
             }`}
           >
-            <ClipboardList className="w-4 h-4" />
-            2. Event Score Entry ({allRankedSheets.length} Sheets)
+            <ClipboardList className="w-4 h-4 shrink-0" />
+            <span className="sm:hidden">2. Scores ({allRankedSheets.length})</span>
+            <span className="hidden sm:inline">2. Event Score Entry ({allRankedSheets.length} Sheets)</span>
           </button>
 
           <button
             type="button"
             onClick={() => setSubView('results')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+            className={`inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2 sm:px-4 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer ${
               subView === 'results'
                 ? 'bg-amber-400 text-slate-950 shadow-sm'
                 : isLight
@@ -946,8 +1191,9 @@ export function EventTrialsWorkspace({
                 : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800'
             }`}
           >
-            <ListOrdered className="w-4 h-4" />
-            3. Ranked Result Pages (1 Page = 1 Event + 1 Group)
+            <ListOrdered className="w-4 h-4 shrink-0" />
+            <span className="sm:hidden">3. Results</span>
+            <span className="hidden sm:inline">3. Ranked Result Pages (1 Page = 1 Event + 1 Group)</span>
           </button>
         </div>
       </div>
@@ -956,12 +1202,47 @@ export function EventTrialsWorkspace({
           SUB-VIEW 1: REGISTER ATHLETES + SEARCH & BOYS/GIRLS ROSTER
           ========================================================= */}
       {subView === 'register' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-          {/* Registration / Edit Form */}
-          <form
-            onSubmit={handleSaveTrialAthlete}
-            className={`xl:col-span-5 rounded-2xl p-4 sm:p-5 space-y-4 ${cardCls}`}
-          >
+        <div className="space-y-4">
+          {/* Mobile Sub-panel Switcher (< xl): flip cleanly between Register Form & Searchable Roster */}
+          <div className="xl:hidden grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileRegPanel('form')}
+              className={`min-h-[44px] px-3 rounded-xl text-xs font-black border flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                mobileRegPanel === 'form'
+                  ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm'
+                  : isLight
+                  ? 'bg-white border-slate-300 text-slate-700'
+                  : 'bg-slate-900 border-slate-800 text-slate-300'
+              }`}
+            >
+              <UserPlus className="w-4 h-4" />
+              {editingAthleteId ? 'Editing Athlete' : '+ Register Athlete'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileRegPanel('roster')}
+              className={`min-h-[44px] px-3 rounded-xl text-xs font-black border flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                mobileRegPanel === 'roster'
+                  ? 'bg-indigo-500 text-white border-indigo-400 shadow-sm'
+                  : isLight
+                  ? 'bg-white border-slate-300 text-slate-700'
+                  : 'bg-slate-900 border-slate-800 text-slate-300'
+              }`}
+            >
+              <Search className="w-4 h-4" />
+              Search Roster ({meetAthletes.length})
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+            {/* Registration / Edit Form */}
+            <form
+              onSubmit={handleSaveTrialAthlete}
+              className={`${
+                mobileRegPanel === 'form' ? 'block' : 'hidden xl:block'
+              } xl:col-span-5 rounded-2xl p-4 sm:p-5 space-y-4 ${cardCls}`}
+            >
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm sm:text-base font-black flex items-center gap-2">
@@ -985,15 +1266,24 @@ export function EventTrialsWorkspace({
             </div>
 
             {regNotice && (
-              <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-2 text-xs text-emerald-300 font-semibold">
-                <span>{regNotice}</span>
-                <button
-                  type="button"
-                  onClick={() => setRegNotice(null)}
-                  className="p-0.5 hover:text-white cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-2 text-xs text-emerald-300 font-semibold">
+                <span className="flex-1 min-w-[180px]">{regNotice}</span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setMobileRegPanel('roster')}
+                    className="xl:hidden px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[11px] font-black cursor-pointer"
+                  >
+                    View Roster &rarr;
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRegNotice(null)}
+                    className="p-1 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1069,7 +1359,7 @@ export function EventTrialsWorkspace({
                 <button
                   type="button"
                   onClick={() => handleChangeRegSex('male')}
-                  className={`py-2 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                  className={`min-h-[46px] sm:min-h-0 py-2.5 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer active:scale-95 ${
                     regSex === 'male'
                       ? 'bg-indigo-600 text-white border-indigo-400 shadow-sm'
                       : isLight
@@ -1082,7 +1372,7 @@ export function EventTrialsWorkspace({
                 <button
                   type="button"
                   onClick={() => handleChangeRegSex('female')}
-                  className={`py-2 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                  className={`min-h-[46px] sm:min-h-0 py-2.5 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer active:scale-95 ${
                     regSex === 'female'
                       ? 'bg-rose-600 text-white border-rose-400 shadow-sm'
                       : isLight
@@ -1105,13 +1395,13 @@ export function EventTrialsWorkspace({
                   {COMPETITION_GROUPS_INFO[regCategory].label}
                 </span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
                 {AGE_DIVISIONS.map((div) => (
                   <button
                     key={div.id}
                     type="button"
                     onClick={() => handleChangeRegDivision(div.id)}
-                    className={`py-1.5 px-2 rounded-lg text-center border transition-all cursor-pointer ${
+                    className={`min-h-[46px] sm:min-h-0 py-1.5 px-2 rounded-xl sm:rounded-lg text-center border transition-all cursor-pointer active:scale-95 ${
                       regDivision === div.id
                         ? 'bg-amber-400 text-slate-950 border-amber-300 font-black'
                         : isLight
@@ -1127,8 +1417,8 @@ export function EventTrialsWorkspace({
             </div>
 
             {/* Athlete Identity Inputs */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              <div className="sm:col-span-6">
+            <div className="grid grid-cols-2 sm:grid-cols-12 gap-3">
+              <div className="col-span-2 sm:col-span-6">
                 <label className={`block text-[11px] font-bold mb-1 ${mutedTextCls}`}>
                   Athlete Full Name *
                 </label>
@@ -1138,10 +1428,10 @@ export function EventTrialsWorkspace({
                   onChange={(e) => setRegName(e.target.value)}
                   placeholder="e.g. Rohan Kumar"
                   required
-                  className={`w-full px-3 py-2 rounded-xl text-xs font-semibold ${inputCls}`}
+                  className={`w-full px-3 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-base sm:text-xs font-semibold ${inputCls}`}
                 />
               </div>
-              <div className="sm:col-span-3">
+              <div className="col-span-1 sm:col-span-3">
                 <label className={`block text-[11px] font-bold mb-1 ${mutedTextCls}`}>
                   Bib / Chest #
                 </label>
@@ -1150,10 +1440,10 @@ export function EventTrialsWorkspace({
                   value={regBib}
                   onChange={(e) => setRegBib(e.target.value)}
                   placeholder={suggestedBib}
-                  className={`w-full px-3 py-2 rounded-xl text-xs font-mono font-bold ${inputCls}`}
+                  className={`w-full px-3 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-base sm:text-xs font-mono font-bold ${inputCls}`}
                 />
               </div>
-              <div className="sm:col-span-3">
+              <div className="col-span-1 sm:col-span-3">
                 <label className={`block text-[11px] font-bold mb-1 ${mutedTextCls}`}>
                   Club / Squad
                 </label>
@@ -1162,7 +1452,7 @@ export function EventTrialsWorkspace({
                   value={regClub}
                   onChange={(e) => setRegClub(e.target.value)}
                   placeholder="Optional"
-                  className={`w-full px-3 py-2 rounded-xl text-xs font-semibold ${inputCls}`}
+                  className={`w-full px-3 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-base sm:text-xs font-semibold ${inputCls}`}
                 />
               </div>
             </div>
@@ -1272,17 +1562,17 @@ export function EventTrialsWorkspace({
               </div>
 
               <div className="relative">
-                <Search className={`w-3.5 h-3.5 absolute left-2.5 top-2.5 ${mutedTextCls}`} />
+                <Search className={`w-4 h-4 absolute left-3 top-3 sm:top-2.5 ${mutedTextCls}`} />
                 <input
                   type="text"
                   value={regEventQuery}
                   onChange={(e) => setRegEventQuery(e.target.value)}
                   placeholder="Search events (e.g. 100m, hurdles, long jump, javelin)..."
-                  className={`w-full pl-8 pr-3 py-1.5 rounded-lg text-xs ${inputCls}`}
+                  className={`w-full pl-9 pr-3 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs ${inputCls}`}
                 />
               </div>
 
-              <div className="max-h-52 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
+              <div className="max-h-60 sm:max-h-52 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-1.5 pr-1">
                 {compatibleRegEvents.map((evt) => {
                   const isSelected = regEventIds.includes(evt.id);
                   return (
@@ -1290,7 +1580,7 @@ export function EventTrialsWorkspace({
                       key={evt.id}
                       type="button"
                       onClick={() => toggleRegEvent(evt.id)}
-                      className={`text-left px-2.5 py-2 rounded-lg border text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition-all ${
+                      className={`text-left px-3 min-h-[44px] sm:min-h-0 py-2 rounded-xl sm:rounded-lg border text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition-all active:scale-95 ${
                         isSelected
                           ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
                           : isLight
@@ -1299,7 +1589,7 @@ export function EventTrialsWorkspace({
                       }`}
                     >
                       <span className="truncate">{evt.name}</span>
-                      {isSelected && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+                      {isSelected && <Check className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-emerald-400 shrink-0" />}
                     </button>
                   );
                 })}
@@ -1309,7 +1599,7 @@ export function EventTrialsWorkspace({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="submit"
-                className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm cursor-pointer transition-colors shadow-sm"
+                className="flex-1 min-h-[48px] sm:min-h-0 py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm cursor-pointer transition-colors shadow-sm active:scale-95"
               >
                 {editingAthleteId
                   ? 'Save Athlete Trial Changes'
@@ -1319,7 +1609,7 @@ export function EventTrialsWorkspace({
                 <button
                   type="button"
                   onClick={resetRegForm}
-                  className="py-2.5 px-3 rounded-xl border border-slate-600 text-xs font-bold cursor-pointer"
+                  className="min-h-[48px] sm:min-h-0 py-2.5 px-4 rounded-xl border border-slate-600 text-xs font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1328,63 +1618,105 @@ export function EventTrialsWorkspace({
           </form>
 
           {/* Right Panel: Live Search Bar + Boys / Men & Girls / Women Separate Roster */}
-          <div className="xl:col-span-7 space-y-4">
+          <div
+            className={`${
+              mobileRegPanel === 'roster' ? 'block' : 'hidden xl:block'
+            } xl:col-span-7 space-y-4`}
+          >
             {/* Search Bar & Filters */}
-            <div className={`rounded-2xl p-4 space-y-3 ${cardCls}`}>
+            <div className={`rounded-2xl p-3.5 sm:p-4 space-y-3 ${cardCls}`}>
               <div className="flex flex-col sm:flex-row gap-2.5">
                 <div className="relative flex-1">
-                  <Search className={`w-4 h-4 absolute left-3 top-2.5 ${mutedTextCls}`} />
+                  <Search className={`w-4 h-4 absolute left-3 top-3 sm:top-2.5 ${mutedTextCls}`} />
                   <input
                     type="text"
                     value={rosterSearch}
                     onChange={(e) => setRosterSearch(e.target.value)}
-                    placeholder="Search athlete name, bib #, squad, or event across all groups..."
-                    className={`w-full pl-9 pr-8 py-2 rounded-xl text-xs sm:text-sm font-medium ${inputCls}`}
+                    placeholder="Search athlete name, bib #, or event..."
+                    className={`w-full pl-9 pr-9 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-base sm:text-sm font-medium ${inputCls}`}
                   />
                   {rosterSearch && (
                     <button
                       type="button"
                       onClick={() => setRosterSearch('')}
                       aria-label="Clear search"
-                      className="absolute right-2.5 top-2.5 text-slate-400 hover:text-white cursor-pointer"
+                      className="absolute right-2.5 top-2.5 p-1 text-slate-400 hover:text-white cursor-pointer"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   )}
                 </div>
 
-                <select
-                  value={rosterDivisionFilter}
-                  onChange={(e) =>
-                    setRosterDivisionFilter(e.target.value as AgeDivision | 'all')
-                  }
-                  className={`rounded-xl px-3 py-2 text-xs font-bold ${inputCls}`}
-                >
-                  <option value="all">All Age Groups</option>
-                  {AGE_DIVISIONS.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
+                <div className="grid grid-cols-2 sm:flex gap-2">
+                  <select
+                    value={rosterDivisionFilter}
+                    onChange={(e) =>
+                      setRosterDivisionFilter(e.target.value as AgeDivision | 'all')
+                    }
+                    className={`rounded-xl px-3 min-h-[44px] sm:min-h-0 sm:py-2 text-base sm:text-xs font-bold ${inputCls}`}
+                  >
+                    <option value="all">All Age Groups</option>
+                    {AGE_DIVISIONS.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
 
-                <select
-                  value={rosterEventFilter}
-                  onChange={(e) => setRosterEventFilter(e.target.value)}
-                  className={`rounded-xl px-3 py-2 text-xs font-bold max-w-[200px] ${inputCls}`}
-                >
-                  <option value="all">All Enrolled Events</option>
-                  {activeMeetEventIds.map((evt) => (
-                    <option key={evt.id} value={evt.id}>
-                      {evt.name}
-                    </option>
-                  ))}
-                </select>
+                  <select
+                    value={rosterEventFilter}
+                    onChange={(e) => setRosterEventFilter(e.target.value)}
+                    className={`rounded-xl px-3 min-h-[44px] sm:min-h-0 sm:py-2 text-base sm:text-xs font-bold sm:max-w-[200px] ${inputCls}`}
+                  >
+                    <option value="all">All Events</option>
+                    {activeMeetEventIds.map((evt) => (
+                      <option key={evt.id} value={evt.id}>
+                        {evt.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
+
+              {/* Section Quick Filter Tabs (Boys / Men vs Girls / Women) */}
+              <div className="grid grid-cols-3 sm:flex items-center gap-1.5 text-xs font-black">
+                {(
+                  [
+                    ['all', `Both (${filteredRoster.length})`],
+                    [
+                      'male',
+                      `Boys (${boysRosterByGroup.reduce((s, g) => s + g.athletes.length, 0)})`,
+                    ],
+                    [
+                      'female',
+                      `Girls (${girlsRosterByGroup.reduce((s, g) => s + g.athletes.length, 0)})`,
+                    ],
+                  ] as const
+                ).map(([tabKey, label]) => (
+                  <button
+                    key={tabKey}
+                    type="button"
+                    onClick={() => setRosterSexTab(tabKey)}
+                    className={`min-h-[40px] sm:min-h-0 sm:py-1.5 px-3 rounded-xl border transition-colors cursor-pointer ${
+                      rosterSexTab === tabKey
+                        ? tabKey === 'female'
+                          ? 'bg-rose-600 text-white border-rose-500'
+                          : tabKey === 'male'
+                          ? 'bg-indigo-600 text-white border-indigo-500'
+                          : 'bg-amber-400 text-slate-950 border-amber-300'
+                        : isLight
+                        ? 'bg-slate-50 border-slate-200 text-slate-700'
+                        : 'bg-slate-950 border-slate-800 text-slate-300'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
               <div className={`text-[11px] font-medium flex flex-wrap justify-between gap-2 ${mutedTextCls}`}>
                 <span>
-                  Showing <strong>{filteredRoster.length}</strong> of{' '}
-                  <strong>{meetAthletes.length}</strong> trial entries • Click any enrolled event badge to enter marks directly
+                  Tap any event badge on an athlete to jump directly to Mark Entry
                 </span>
                 {allRankedSheets.length > 0 && (
                   <button
@@ -1392,262 +1724,65 @@ export function EventTrialsWorkspace({
                     onClick={() => setSubView('score')}
                     className="text-amber-400 hover:text-amber-300 font-bold cursor-pointer"
                   >
-                    Go to Event Score Entry &rarr;
+                    Go to Score Entry &rarr;
                   </button>
                 )}
               </div>
             </div>
 
             {meetAthletes.length === 0 ? (
-              <div className={`rounded-2xl p-8 text-center space-y-2 ${cardCls}`}>
+              <div className={`rounded-2xl p-8 text-center space-y-3 ${cardCls}`}>
                 <Users className="w-8 h-8 mx-auto text-amber-400 opacity-80" />
                 <h4 className="font-black text-base">No Athletes Registered in This Trial Yet</h4>
                 <p className={`text-xs max-w-md mx-auto ${mutedTextCls}`}>
-                  Use the registration panel on the left to add new trial athletes by Age Group
-                  (Senior, U20, U18, U16, U14) and pick ONLY the events they will contest.
+                  Add new trial athletes by Age Group (Senior, U20, U18, U16, U14) and pick ONLY the events they will contest.
                 </p>
+                <button
+                  type="button"
+                  onClick={() => setMobileRegPanel('form')}
+                  className="xl:hidden inline-flex items-center gap-1.5 px-4 min-h-[44px] rounded-xl bg-emerald-500 text-slate-950 text-xs font-black cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  + Register First Athlete
+                </button>
               </div>
             ) : (
               <div className="space-y-4">
-                {/* SECTION A: BOYS / MEN */}
-                <div className={`rounded-2xl overflow-hidden ${cardCls}`}>
-                  <div className="bg-indigo-950/80 border-b border-indigo-800/60 px-4 py-3 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-indigo-400" />
-                      <h4 className="font-black text-xs sm:text-sm uppercase tracking-wider text-indigo-100">
-                        Boys / Men Section
-                      </h4>
-                    </div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-400/30 text-indigo-200 text-[11px] font-black">
-                      {boysRosterByGroup.reduce((sum, g) => sum + g.athletes.length, 0)} Athlete(s)
-                    </span>
-                  </div>
-
-                  {boysRosterByGroup.length === 0 ? (
-                    <div className={`p-5 text-xs text-center ${mutedTextCls}`}>
-                      No Boys / Men athletes match your current filter.
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-slate-800/60">
-                      {boysRosterByGroup.map((group) => (
-                        <div key={group.category} className="p-3.5 space-y-2.5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-black text-indigo-300 uppercase tracking-wider">
-                              {group.meta.label} ({group.athletes.length})
-                            </span>
-                            <span className={`text-[10px] ${mutedTextCls}`}>{group.meta.ageRule}</span>
-                          </div>
-                          <div className="space-y-2">
-                            {group.athletes.map((ath) => (
-                              <div
-                                key={ath.id}
-                                className={`rounded-xl border p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
-                                  isLight
-                                    ? 'bg-slate-50 border-slate-200'
-                                    : 'bg-slate-950/60 border-slate-800'
-                                }`}
-                              >
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-mono text-[11px] font-black">
-                                      #{ath.bibNumber}
-                                    </span>
-                                    <span className="font-bold text-sm truncate">
-                                      {ath.fullName}
-                                    </span>
-                                    {ath.clubOrSquad && (
-                                      <span className={`text-[11px] ${mutedTextCls}`}>
-                                        ({ath.clubOrSquad})
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="flex flex-wrap gap-1.5 mt-1.5">
-                                    {ath.selectedEventIds.map((evtId) => {
-                                      const evt = eventById.get(evtId);
-                                      if (!evt) return null;
-                                      const perf = meetPerformances.find(
-                                        (p) => p.trialAthleteId === ath.id && p.eventId === evtId
-                                      );
-                                      const { bestMark } = deriveBestFromEntry(
-                                        perf,
-                                        evt.measurementDirection
-                                      );
-                                      const markStr =
-                                        perf && (perf.status !== 'OK' || bestMark !== undefined)
-                                          ? formatTrialMark(bestMark, evt.unit, perf.status)
-                                          : null;
-
-                                      return (
-                                        <button
-                                          key={evtId}
-                                          type="button"
-                                          onClick={() =>
-                                            jumpToScoreSheet(ath.competitionCategory, evtId)
-                                          }
-                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border cursor-pointer transition-colors ${
-                                            markStr
-                                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                                              : 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
-                                          }`}
-                                          title="Click to enter mark for this event"
-                                        >
-                                          <span>{evt.name}</span>
-                                          {markStr && (
-                                            <span className="font-mono text-[10px] opacity-90">
-                                              • {markStr}
-                                            </span>
-                                          )}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleStartEditAthlete(ath)}
-                                    className="px-2.5 py-1 rounded-lg border border-slate-700 hover:border-amber-400 text-[11px] font-bold cursor-pointer"
-                                  >
-                                    Edit
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteTrialAthlete(ath.id)}
-                                    aria-label={`Remove ${ath.fullName}`}
-                                    className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* SECTION B: GIRLS / WOMEN */}
-                <div className={`rounded-2xl overflow-hidden ${cardCls}`}>
-                  <div className="bg-rose-950/80 border-b border-rose-800/60 px-4 py-3 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-rose-400" />
-                      <h4 className="font-black text-xs sm:text-sm uppercase tracking-wider text-rose-100">
-                        Girls / Women Section
-                      </h4>
-                    </div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-rose-500/25 border border-rose-400/30 text-rose-200 text-[11px] font-black">
-                      {girlsRosterByGroup.reduce((sum, g) => sum + g.athletes.length, 0)} Athlete(s)
-                    </span>
-                  </div>
-
-                  {girlsRosterByGroup.length === 0 ? (
-                    <div className={`p-5 text-xs text-center ${mutedTextCls}`}>
-                      No Girls / Women athletes match your current filter.
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-slate-800/60">
-                      {girlsRosterByGroup.map((group) => (
-                        <div key={group.category} className="p-3.5 space-y-2.5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-black text-rose-300 uppercase tracking-wider">
-                              {group.meta.label} ({group.athletes.length})
-                            </span>
-                            <span className={`text-[10px] ${mutedTextCls}`}>{group.meta.ageRule}</span>
-                          </div>
-                          <div className="space-y-2">
-                            {group.athletes.map((ath) => (
-                              <div
-                                key={ath.id}
-                                className={`rounded-xl border p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
-                                  isLight
-                                    ? 'bg-slate-50 border-slate-200'
-                                    : 'bg-slate-950/60 border-slate-800'
-                                }`}
-                              >
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-mono text-[11px] font-black">
-                                      #{ath.bibNumber}
-                                    </span>
-                                    <span className="font-bold text-sm truncate">
-                                      {ath.fullName}
-                                    </span>
-                                    {ath.clubOrSquad && (
-                                      <span className={`text-[11px] ${mutedTextCls}`}>
-                                        ({ath.clubOrSquad})
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="flex flex-wrap gap-1.5 mt-1.5">
-                                    {ath.selectedEventIds.map((evtId) => {
-                                      const evt = eventById.get(evtId);
-                                      if (!evt) return null;
-                                      const perf = meetPerformances.find(
-                                        (p) => p.trialAthleteId === ath.id && p.eventId === evtId
-                                      );
-                                      const { bestMark } = deriveBestFromEntry(
-                                        perf,
-                                        evt.measurementDirection
-                                      );
-                                      const markStr =
-                                        perf && (perf.status !== 'OK' || bestMark !== undefined)
-                                          ? formatTrialMark(bestMark, evt.unit, perf.status)
-                                          : null;
-
-                                      return (
-                                        <button
-                                          key={evtId}
-                                          type="button"
-                                          onClick={() =>
-                                            jumpToScoreSheet(ath.competitionCategory, evtId)
-                                          }
-                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border cursor-pointer transition-colors ${
-                                            markStr
-                                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                                              : 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
-                                          }`}
-                                          title="Click to enter mark for this event"
-                                        >
-                                          <span>{evt.name}</span>
-                                          {markStr && (
-                                            <span className="font-mono text-[10px] opacity-90">
-                                              • {markStr}
-                                            </span>
-                                          )}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleStartEditAthlete(ath)}
-                                    className="px-2.5 py-1 rounded-lg border border-slate-700 hover:border-amber-400 text-[11px] font-bold cursor-pointer"
-                                  >
-                                    Edit
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteTrialAthlete(ath.id)}
-                                    aria-label={`Remove ${ath.fullName}`}
-                                    className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                {rosterSexTab !== 'female' && (
+                  <RosterSectionCard
+                    sectionTitle="Boys / Men Section"
+                    sex="male"
+                    groups={boysRosterByGroup}
+                    emptyMessage="No Boys / Men athletes match your current filter."
+                    isLight={isLight}
+                    cardCls={cardCls}
+                    mutedTextCls={mutedTextCls}
+                    eventById={eventById}
+                    meetPerformances={meetPerformances}
+                    onJumpToScoreSheet={jumpToScoreSheet}
+                    onEditAthlete={handleStartEditAthlete}
+                    onDeleteAthlete={handleDeleteTrialAthlete}
+                  />
+                )}
+                {rosterSexTab !== 'male' && (
+                  <RosterSectionCard
+                    sectionTitle="Girls / Women Section"
+                    sex="female"
+                    groups={girlsRosterByGroup}
+                    emptyMessage="No Girls / Women athletes match your current filter."
+                    isLight={isLight}
+                    cardCls={cardCls}
+                    mutedTextCls={mutedTextCls}
+                    eventById={eventById}
+                    meetPerformances={meetPerformances}
+                    onJumpToScoreSheet={jumpToScoreSheet}
+                    onEditAthlete={handleStartEditAthlete}
+                    onDeleteAthlete={handleDeleteTrialAthlete}
+                  />
+                )}
               </div>
             )}
+          </div>
           </div>
         </div>
       )}
@@ -1656,9 +1791,93 @@ export function EventTrialsWorkspace({
           SUB-VIEW 2: EVENT SCORE ENTRY WITH LIVE AUTO-RANKING
           ========================================================= */}
       {subView === 'score' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left Sheet Directory (Boys / Men vs Girls / Women) */}
-          <div className={`lg:col-span-4 rounded-2xl p-4 space-y-3 ${cardCls}`}>
+        <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-5 items-start">
+          {/* Mobile Quick Sheet Bar (< lg): Prev / Dropdown / Next without vertical scroll */}
+          <div className={`lg:hidden rounded-2xl p-3 space-y-2.5 ${cardCls}`}>
+            {activeScoreSheets.length === 0 ? (
+              <div className={`py-3 text-center text-xs ${mutedTextCls}`}>
+                No event sheets yet. Add athletes in Roster first.
+              </div>
+            ) : (
+              <>
+                <div className="relative">
+                  <Search className={`w-4 h-4 absolute left-3 top-3 ${mutedTextCls}`} />
+                  <input
+                    type="text"
+                    value={scoreSearchQuery}
+                    onChange={(e) => setScoreSearchQuery(e.target.value)}
+                    placeholder="Find event, group, or athlete..."
+                    className={`w-full pl-9 pr-3 min-h-[42px] rounded-xl text-base ${inputCls}`}
+                  />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label="Previous sheet"
+                    onClick={() => {
+                      const idx = activeScoreSheets.findIndex(
+                        (s) => s.sheetKey === resolvedScoreSheet?.sheetKey
+                      );
+                      const prevIdx = idx > 0 ? idx - 1 : activeScoreSheets.length - 1;
+                      if (activeScoreSheets[prevIdx]) {
+                        setSelectedSheetKey(activeScoreSheets[prevIdx].sheetKey);
+                      }
+                    }}
+                    className={`min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center cursor-pointer active:scale-95 ${
+                      isLight ? 'border-slate-300 bg-white' : 'border-slate-700 bg-slate-950'
+                    }`}
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <select
+                    value={resolvedScoreSheet?.sheetKey || ''}
+                    onChange={(e) => setSelectedSheetKey(e.target.value)}
+                    className={`flex-1 min-w-0 min-h-[44px] px-3 rounded-xl text-base font-black ${inputCls}`}
+                  >
+                    {(['male', 'female'] as const).map((sexKey) => {
+                      const grp = activeScoreSheets.filter((s) => s.sex === sexKey);
+                      if (grp.length === 0) return null;
+                      return (
+                        <optgroup
+                          key={sexKey}
+                          label={sexKey === 'male' ? 'Boys / Men' : 'Girls / Women'}
+                        >
+                          {grp.map((s) => (
+                            <option key={s.sheetKey} value={s.sheetKey}>
+                              {s.categoryShortLabel} — {s.eventName} ({s.scoredCount}/
+                              {s.totalRegistered})
+                            </option>
+                          ))}
+                        </optgroup>
+                      );
+                    })}
+                  </select>
+                  <button
+                    type="button"
+                    aria-label="Next sheet"
+                    onClick={() => {
+                      const idx = activeScoreSheets.findIndex(
+                        (s) => s.sheetKey === resolvedScoreSheet?.sheetKey
+                      );
+                      const nextIdx =
+                        idx >= 0 && idx < activeScoreSheets.length - 1 ? idx + 1 : 0;
+                      if (activeScoreSheets[nextIdx]) {
+                        setSelectedSheetKey(activeScoreSheets[nextIdx].sheetKey);
+                      }
+                    }}
+                    className={`min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center cursor-pointer active:scale-95 ${
+                      isLight ? 'border-slate-300 bg-white' : 'border-slate-700 bg-slate-950'
+                    }`}
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Desktop Left Sheet Directory (Boys / Men vs Girls / Women) */}
+          <div className={`hidden lg:block lg:col-span-4 rounded-2xl p-4 space-y-3 ${cardCls}`}>
             <div>
               <h3 className="text-sm font-black">Select Event + Age Group Sheet</h3>
               <p className={`text-[11px] ${mutedTextCls}`}>
@@ -1781,18 +2000,32 @@ export function EventTrialsWorkspace({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="grid grid-cols-2 sm:flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                    {resolvedScoreSheet.unit === 'meters' && (
+                      <button
+                        type="button"
+                        onClick={() => setShowFieldAttemptsInScore((v) => !v)}
+                        className={`col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                          showFieldAttemptsInScore
+                            ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+                            : 'border-slate-700 hover:border-sky-400 text-slate-300'
+                        }`}
+                      >
+                        {showFieldAttemptsInScore ? 'Using 3 Attempts (A1-A3)' : '+ Enter 3 Attempts (A1-A3)'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
                         setDraftMarks({});
                         setFocusedResultSheetKey(resolvedScoreSheet.sheetKey);
+                        setResultsViewMode('single');
                         setSubView('results');
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
                     >
                       <ArrowUpDown className="w-3.5 h-3.5" />
-                      View Ranked Result Page
+                      View Ranked Sheet
                     </button>
                     <button
                       type="button"
@@ -1803,7 +2036,7 @@ export function EventTrialsWorkspace({
                           resolvedScoreSheet.sheetKey
                         )
                       }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-700 hover:border-amber-400 text-xs font-bold cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl border border-slate-700 hover:border-amber-400 text-xs font-bold cursor-pointer"
                     >
                       <Printer className="w-3.5 h-3.5" />
                       Print 1 Page
@@ -1955,11 +2188,19 @@ export function EventTrialsWorkspace({
                       });
                     };
 
+                    const isFlashed = savedFlashKey === draftKey;
+                    const rowHasAttempts =
+                      isField &&
+                      (showFieldAttemptsInScore ||
+                        Boolean(row.entry?.attempts?.some((a) => a != null && a > 0)));
+
                     return (
                       <div
                         key={row.athlete.id}
-                        className={`rounded-xl border p-3 flex flex-col gap-2.5 ${
-                          row.rank === 1
+                        className={`rounded-2xl sm:rounded-xl border p-3.5 sm:p-3 flex flex-col gap-3 sm:gap-2.5 transition-colors ${
+                          isFlashed
+                            ? 'bg-emerald-500/20 border-emerald-400'
+                            : row.rank === 1
                             ? isLight
                               ? 'bg-amber-50 border-amber-300'
                               : 'bg-amber-500/10 border-amber-500/40'
@@ -1969,9 +2210,9 @@ export function EventTrialsWorkspace({
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="flex items-center gap-2 min-w-0">
                             <span
-                              className={`min-w-[2.4rem] text-center px-2 py-1 rounded-lg text-xs font-black ${
+                              className={`min-w-[2.5rem] text-center px-2 py-1 rounded-lg text-xs font-black ${
                                 row.rank === 1
                                   ? 'bg-amber-400 text-slate-950'
                                   : row.rank === 2
@@ -1988,27 +2229,32 @@ export function EventTrialsWorkspace({
                             <span className="font-mono text-xs font-bold text-amber-400">
                               #{row.athlete.bibNumber}
                             </span>
-                            <span className="font-extrabold text-sm truncate">
+                            <span className="font-extrabold text-sm sm:text-sm truncate">
                               {row.athlete.fullName}
                             </span>
                             {row.athlete.clubOrSquad && (
-                              <span className={`text-[11px] truncate ${mutedTextCls}`}>
+                              <span className={`hidden sm:inline text-[11px] truncate ${mutedTextCls}`}>
                                 • {row.athlete.clubOrSquad}
                               </span>
                             )}
                           </div>
 
                           <div className="flex items-center gap-2 text-xs">
+                            {isFlashed && (
+                              <span className="px-2 py-0.5 rounded-md bg-emerald-500 text-slate-950 font-black text-[11px]">
+                                Saved &amp; Ranked ✓
+                              </span>
+                            )}
                             {previewEval && previewEval.waPoints > 0 && (
                               <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold text-[11px]">
-                                {previewEval.waPoints} pts • {previewEval.categoryTier}
+                                {previewEval.waPoints} pts
                               </span>
                             )}
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-end">
-                          {isField && (
+                        <div className="grid grid-cols-2 sm:grid-cols-12 gap-2.5 sm:gap-2 items-end">
+                          {rowHasAttempts && (
                             <>
                               <div className="col-span-1 sm:col-span-2">
                                 <label className={`block text-[10px] font-bold mb-0.5 ${mutedTextCls}`}>
@@ -2032,7 +2278,7 @@ export function EventTrialsWorkspace({
                                     }
                                   }}
                                   placeholder="m"
-                                  className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold ${inputCls} disabled:opacity-40`}
+                                  className={`w-full px-2.5 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-mono font-bold ${inputCls} disabled:opacity-40`}
                                 />
                               </div>
                               <div className="col-span-1 sm:col-span-2">
@@ -2057,10 +2303,10 @@ export function EventTrialsWorkspace({
                                     }
                                   }}
                                   placeholder="m"
-                                  className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold ${inputCls} disabled:opacity-40`}
+                                  className={`w-full px-2.5 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-mono font-bold ${inputCls} disabled:opacity-40`}
                                 />
                               </div>
-                              <div className="col-span-1 sm:col-span-2">
+                              <div className="col-span-2 sm:col-span-2">
                                 <label className={`block text-[10px] font-bold mb-0.5 ${mutedTextCls}`}>
                                   Attempt 3 (m)
                                 </label>
@@ -2082,13 +2328,13 @@ export function EventTrialsWorkspace({
                                     }
                                   }}
                                   placeholder="m"
-                                  className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold ${inputCls} disabled:opacity-40`}
+                                  className={`w-full px-2.5 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-mono font-bold ${inputCls} disabled:opacity-40`}
                                 />
                               </div>
                             </>
                           )}
 
-                          <div className={isField ? 'col-span-1 sm:col-span-3' : 'col-span-2 sm:col-span-4'}>
+                          <div className={rowHasAttempts ? 'col-span-2 sm:col-span-3' : 'col-span-2 sm:col-span-4'}>
                             <label className={`block text-[10px] font-bold mb-0.5 ${mutedTextCls}`}>
                               {resolvedScoreSheet.unit === 'seconds'
                                 ? 'Time (sec or MM:SS.xx)'
@@ -2096,38 +2342,50 @@ export function EventTrialsWorkspace({
                                 ? 'Best Mark (m)'
                                 : 'Total Points'}
                             </label>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              disabled={row.status !== 'OK'}
-                              value={displayMarkVal}
-                              onChange={(e) =>
-                                setDraftMarks((p) => ({
-                                  ...p,
-                                  [draftKey]: { ...p[draftKey], mark: e.target.value },
-                                }))
-                              }
-                              onBlur={(e) => commitSingleMark(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.currentTarget.blur();
+                            <div className="flex items-stretch gap-1.5">
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                disabled={row.status !== 'OK'}
+                                value={displayMarkVal}
+                                onChange={(e) =>
+                                  setDraftMarks((p) => ({
+                                    ...p,
+                                    [draftKey]: { ...p[draftKey], mark: e.target.value },
+                                  }))
                                 }
-                              }}
-                              placeholder={
-                                resolvedScoreSheet.unit === 'seconds'
-                                  ? 'e.g. 11.12'
-                                  : isField
-                                  ? 'Auto or type best'
-                                  : 'e.g. 1450'
-                              }
-                              className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-mono font-black ${inputCls} disabled:opacity-40`}
-                            />
+                                onBlur={(e) => commitSingleMark(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.currentTarget.blur();
+                                  }
+                                }}
+                                placeholder={
+                                  resolvedScoreSheet.unit === 'seconds'
+                                    ? 'e.g. 11.12'
+                                    : isField
+                                    ? 'e.g. 6.45'
+                                    : 'e.g. 1450'
+                                }
+                                className={`flex-1 min-w-0 px-3 min-h-[46px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-mono font-black ${inputCls} disabled:opacity-40`}
+                              />
+                              <button
+                                type="button"
+                                disabled={row.status !== 'OK'}
+                                onClick={() => commitSingleMark(displayMarkVal)}
+                                aria-label={`Save mark for ${row.athlete.fullName}`}
+                                className="sm:hidden px-3.5 min-h-[46px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 disabled:opacity-40"
+                              >
+                                <Check className="w-4 h-4" />
+                                Save
+                              </button>
+                            </div>
                           </div>
 
                           {resolvedScoreSheet.isWindApplicable && (
-                            <div className="col-span-1 sm:col-span-1">
+                            <div className="col-span-1 sm:col-span-2">
                               <label className={`block text-[10px] font-bold mb-0.5 ${mutedTextCls}`}>
-                                Wind
+                                Wind (m/s)
                               </label>
                               <input
                                 type="text"
@@ -2141,7 +2399,7 @@ export function EventTrialsWorkspace({
                                 }
                                 onBlur={(e) => commitWind(e.target.value)}
                                 placeholder="+0.8"
-                                className={`w-full px-2 py-1.5 rounded-lg text-xs font-mono ${inputCls}`}
+                                className={`w-full px-2.5 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-mono ${inputCls}`}
                               />
                             </div>
                           )}
@@ -2158,11 +2416,11 @@ export function EventTrialsWorkspace({
                                     timingMethod: e.target.value as TimingMethod,
                                   })
                                 }
-                                className={`w-full px-2 py-1.5 rounded-lg text-xs font-bold ${inputCls}`}
+                                className={`w-full px-2.5 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-bold ${inputCls}`}
                               >
-                                <option value="FAT">FAT (Electronic)</option>
+                                <option value="FAT">FAT (Auto)</option>
                                 <option value="hand">Hand Timed</option>
-                                <option value="transponder">Transponder</option>
+                                <option value="transponder">Transp.</option>
                               </select>
                             </div>
                           )}
@@ -2178,7 +2436,7 @@ export function EventTrialsWorkspace({
                                   status: e.target.value as TrialPerformanceStatus,
                                 })
                               }
-                              className={`w-full px-2 py-1.5 rounded-lg text-xs font-bold ${inputCls}`}
+                              className={`w-full px-2.5 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-bold ${inputCls}`}
                             >
                               <option value="OK">OK (Legal)</option>
                               <option value="DNS">DNS</option>
@@ -2216,59 +2474,57 @@ export function EventTrialsWorkspace({
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="grid grid-cols-2 sm:flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() =>
                     setResultsViewMode((m) => (m === 'stacked' ? 'single' : 'stacked'))
                   }
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                  className={`px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
                     isLight
                       ? 'border-slate-300 bg-white text-slate-800'
                       : 'border-slate-700 bg-slate-800 text-slate-100'
                   }`}
                 >
-                  {resultsViewMode === 'stacked'
-                    ? 'Viewing: All Pages Stacked'
-                    : 'Viewing: Single Event Page'}
+                  {resultsViewMode === 'stacked' ? 'Mode: All Pages' : 'Mode: 1 Page'}
                 </button>
                 <button
                   type="button"
                   disabled={filteredResultSheets.length === 0}
                   onClick={() => onOpenPrintModal(activeMeet, allRankedSheets, null)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-40"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-40"
                 >
-                  <Printer className="w-3.5 h-3.5" />
-                  Print All Pages (A4 Packet)
+                  <Printer className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                  Print A4 Packet
                 </button>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
               <div className="relative flex-1 min-w-[200px]">
-                <Search className={`w-4 h-4 absolute left-3 top-2 ${mutedTextCls}`} />
+                <Search className={`w-4 h-4 absolute left-3 top-3 sm:top-2 ${mutedTextCls}`} />
                 <input
                   type="text"
                   value={resultsSearch}
                   onChange={(e) => setResultsSearch(e.target.value)}
-                  placeholder="Search event, age group, or athlete name..."
-                  className={`w-full pl-9 pr-3 py-1.5 rounded-xl text-xs font-medium ${inputCls}`}
+                  placeholder="Search event, age group, or athlete..."
+                  className={`w-full pl-9 pr-3 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl text-base sm:text-xs font-medium ${inputCls}`}
                 />
               </div>
 
-              <div className="flex items-center gap-1 bg-slate-950/50 border border-slate-800 rounded-xl p-1 text-[11px] font-bold">
+              <div className="grid grid-cols-3 sm:flex items-center gap-1 bg-slate-950/50 border border-slate-800 rounded-xl p-1 text-[11px] font-bold">
                 {(
                   [
-                    ['all', 'All Sections'],
-                    ['male', 'Boys / Men Only'],
-                    ['female', 'Girls / Women Only'],
+                    ['all', 'All'],
+                    ['male', 'Boys / Men'],
+                    ['female', 'Girls / Women'],
                   ] as const
                 ).map(([sec, label]) => (
                   <button
                     key={sec}
                     type="button"
                     onClick={() => setResultsSectionFilter(sec)}
-                    className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${
+                    className={`min-h-[38px] sm:min-h-0 px-2.5 sm:py-1 rounded-lg cursor-pointer transition-colors ${
                       resultsSectionFilter === sec
                         ? sec === 'female'
                           ? 'bg-rose-600 text-white'
@@ -2284,13 +2540,13 @@ export function EventTrialsWorkspace({
               </div>
 
               <div className="flex items-center gap-1.5">
-                <Filter className={`w-3.5 h-3.5 ${mutedTextCls}`} />
+                <Filter className={`w-3.5 h-3.5 shrink-0 ${mutedTextCls}`} />
                 <select
                   value={resultsDivisionFilter}
                   onChange={(e) =>
                     setResultsDivisionFilter(e.target.value as AgeDivision | 'all')
                   }
-                  className={`rounded-xl px-3 py-1.5 text-xs font-bold ${inputCls}`}
+                  className={`w-full sm:w-auto rounded-xl px-3 min-h-[44px] sm:min-h-0 sm:py-1.5 text-base sm:text-xs font-bold ${inputCls}`}
                 >
                   <option value="all">All Age Groups</option>
                   {AGE_DIVISIONS.map((d) => (
@@ -2302,25 +2558,72 @@ export function EventTrialsWorkspace({
               </div>
             </div>
 
-            {/* Quick Single-Page Picker Pills when in single mode */}
+            {/* Quick Single-Page Pager + Scrollable Picker Pills when in single mode */}
             {filteredResultSheets.length > 0 && resultsViewMode === 'single' && (
-              <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-800">
-                {filteredResultSheets.map((s) => (
+              <div className="space-y-2 pt-2 border-t border-slate-800">
+                <div className="flex items-center gap-2 sm:hidden">
                   <button
-                    key={s.sheetKey}
                     type="button"
-                    onClick={() => setFocusedResultSheetKey(s.sheetKey)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
-                      resolvedFocusedResultSheet?.sheetKey === s.sheetKey
-                        ? 'bg-amber-400 text-slate-950 border-amber-300 font-black'
-                        : s.sex === 'female'
-                        ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-                        : 'bg-indigo-500/10 border-indigo-500/30 text-indigo-300'
-                    }`}
+                    onClick={() => {
+                      const idx = filteredResultSheets.findIndex(
+                        (s) => s.sheetKey === resolvedFocusedResultSheet?.sheetKey
+                      );
+                      const prev = idx > 0 ? idx - 1 : filteredResultSheets.length - 1;
+                      if (filteredResultSheets[prev]) {
+                        setFocusedResultSheetKey(filteredResultSheets[prev].sheetKey);
+                      }
+                    }}
+                    className="min-w-[44px] min-h-[42px] rounded-xl border border-slate-700 bg-slate-950 flex items-center justify-center cursor-pointer"
                   >
-                    {s.categoryShortLabel} — {s.eventName} ({s.rows.length})
+                    <ChevronLeft className="w-5 h-5" />
                   </button>
-                ))}
+                  <select
+                    value={resolvedFocusedResultSheet?.sheetKey || ''}
+                    onChange={(e) => setFocusedResultSheetKey(e.target.value)}
+                    className={`flex-1 min-w-0 min-h-[42px] px-3 rounded-xl text-base font-bold ${inputCls}`}
+                  >
+                    {filteredResultSheets.map((s) => (
+                      <option key={s.sheetKey} value={s.sheetKey}>
+                        {s.categoryShortLabel} — {s.eventName} ({s.rows.length})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const idx = filteredResultSheets.findIndex(
+                        (s) => s.sheetKey === resolvedFocusedResultSheet?.sheetKey
+                      );
+                      const next =
+                        idx >= 0 && idx < filteredResultSheets.length - 1 ? idx + 1 : 0;
+                      if (filteredResultSheets[next]) {
+                        setFocusedResultSheetKey(filteredResultSheets[next].sheetKey);
+                      }
+                    }}
+                    className="min-w-[44px] min-h-[42px] rounded-xl border border-slate-700 bg-slate-950 flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <div className="hidden sm:flex flex-wrap gap-1.5">
+                  {filteredResultSheets.map((s) => (
+                    <button
+                      key={s.sheetKey}
+                      type="button"
+                      onClick={() => setFocusedResultSheetKey(s.sheetKey)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                        resolvedFocusedResultSheet?.sheetKey === s.sheetKey
+                          ? 'bg-amber-400 text-slate-950 border-amber-300 font-black'
+                          : s.sex === 'female'
+                          ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                          : 'bg-indigo-500/10 border-indigo-500/30 text-indigo-300'
+                      }`}
+                    >
+                      {s.categoryShortLabel} — {s.eventName} ({s.rows.length})
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -2370,6 +2673,58 @@ export function EventTrialsWorkspace({
           )}
         </div>
       )}
+
+      {/* Mobile Sticky Bottom Thumb Dock (md:hidden no-print) */}
+      <div
+        className={`md:hidden no-print fixed bottom-3 inset-x-3 z-40 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl grid grid-cols-3 gap-1 ${
+          isLight
+            ? 'bg-white/95 border-slate-300 text-slate-800'
+            : 'bg-slate-950/95 border-slate-700/80 text-white'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => setSubView('register')}
+          className={`flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-black transition-all cursor-pointer active:scale-95 ${
+            subView === 'register'
+              ? 'bg-amber-400 text-slate-950'
+              : isLight
+              ? 'text-slate-600'
+              : 'text-slate-300'
+          }`}
+        >
+          <UserPlus className="w-4 h-4 mb-0.5" />
+          Roster ({meetAthletes.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubView('score')}
+          className={`flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-black transition-all cursor-pointer active:scale-95 ${
+            subView === 'score'
+              ? 'bg-amber-400 text-slate-950'
+              : isLight
+              ? 'text-slate-600'
+              : 'text-slate-300'
+          }`}
+        >
+          <ClipboardList className="w-4 h-4 mb-0.5" />
+          Enter Scores
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubView('results')}
+          className={`flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-black transition-all cursor-pointer active:scale-95 ${
+            subView === 'results'
+              ? 'bg-amber-400 text-slate-950'
+              : isLight
+              ? 'text-slate-600'
+              : 'text-slate-300'
+          }`}
+        >
+          <ListOrdered className="w-4 h-4 mb-0.5" />
+          Results ({allRankedSheets.length})
+        </button>
+      </div>
     </div>
   );
 }
