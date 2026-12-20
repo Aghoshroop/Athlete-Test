@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { RankedTrialSheet, TrialMeet } from '@/types/trials';
-import { resolveDisplayClub } from '@/lib/scoring/trial-ranking';
+import { formatDobDisplay, resolveDisplayClub } from '@/lib/scoring/trial-ranking';
 import { Download, Medal, Printer, ShieldCheck } from 'lucide-react';
 
 interface TrialResultSheetCardProps {
@@ -216,7 +216,7 @@ export function TrialResultSheetCard({
                       </div>
                       {(row.athlete.dateOfBirth?.trim() || cleanClub) && (
                         <div className="text-[11px] font-semibold text-slate-500 truncate">
-                          {row.athlete.dateOfBirth?.trim() ? `DOB: ${row.athlete.dateOfBirth}` : ''}
+                          {row.athlete.dateOfBirth?.trim() ? `DOB: ${formatDobDisplay(row.athlete.dateOfBirth)}` : ''}
                           {row.athlete.dateOfBirth?.trim() && cleanClub ? ' • ' : ''}
                           {cleanClub}
                         </div>
@@ -342,7 +342,7 @@ export function TrialResultSheetCard({
                     </td>
                     {showDob && (
                       <td className="py-2.5 px-2.5 font-mono font-bold text-slate-700 tabular-nums whitespace-nowrap">
-                        {row.athlete.dateOfBirth || '—'}
+                        {formatDobDisplay(row.athlete.dateOfBirth) || '—'}
                       </td>
                     )}
                     {showClub && (

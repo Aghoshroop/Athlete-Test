@@ -54,7 +54,7 @@ export const TRIATHLON_B_EVENTS: CombinedEventFormula[] = [
 export const TRIATHLON_C_EVENTS: CombinedEventFormula[] = [
   { code: '60m', name: '60m Sprint', unit: 's', a: 58.015, b: 11.5, c: 1.81, isField: false, convertMetersToCm: false, day: 1 },
   { code: 'long_jump', name: 'Long Jump (5m App.)', unit: 'm', a: 0.24699, b: 70.0, c: 1.4, isField: true, convertMetersToCm: true, day: 1 },
-  { code: '600m_trial', name: '600m Run', unit: 's', a: 0.40357, b: 130.59, c: 1.98, isField: false, convertMetersToCm: false, day: 1 },
+  { code: '600m_trial', name: '600m Run', unit: 's', a: 0.367097, b: 131.0, c: 2.0, isField: false, convertMetersToCm: false, day: 1 },
 ];
 
 export type CombinedFormatCode = 'DEC' | 'HEP' | 'TRI_A' | 'TRI_B' | 'TRI_C';

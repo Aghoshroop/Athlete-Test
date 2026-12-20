@@ -1194,6 +1194,7 @@ class LocalStorageDB {
     provider?: string;
     persistent?: boolean;
     accountStatus?: 'active' | 'suspended';
+    hasPassword?: boolean;
   }> {
     if (!email || !email.includes('@')) {
       return { found: false, message: 'Please enter a valid Gmail address.' };
@@ -1213,6 +1214,7 @@ class LocalStorageDB {
           persistent: data.persistent,
           message: data.message,
           accountStatus: data.accountStatus || data.backup.accountStatus || 'active',
+          hasPassword: Boolean(data.hasPassword),
         };
       }
       return {
@@ -1221,10 +1223,71 @@ class LocalStorageDB {
         persistent: data.persistent,
         message: data.message || 'No backup found.',
         accountStatus: data.accountStatus || 'active',
+        hasPassword: Boolean(data.hasPassword),
       };
     } catch (e: any) {
       console.error('Cloud fetch exception:', e);
       return { found: false, message: e?.message || 'Network error looking up cloud backup.' };
+    }
+  }
+
+  async authenticateWithPassword(
+    email: string,
+    password: string,
+    coachName?: string
+  ): Promise<{
+    success: boolean;
+    found?: boolean;
+    hasPassword?: boolean;
+    invalidPassword?: boolean;
+    suspended?: boolean;
+    backup?: CloudBackupPayload;
+    coachName?: string;
+    accountStatus?: 'active' | 'suspended';
+    provider?: string;
+    persistent?: boolean;
+    message?: string;
+  }> {
+    if (!isValidCoachGmail(email)) {
+      return { success: false, message: 'Please enter a valid @gmail.com address.' };
+    }
+    try {
+      const clean = email.toLowerCase().trim();
+      const res = await fetch('/api/cloud-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: clean,
+          action: 'auth',
+          password,
+          coachName,
+        }),
+      });
+      const data: CloudSyncResponse = await res.json();
+      if (!res.ok || !data.success) {
+        return {
+          success: false,
+          invalidPassword: Boolean(data.invalidPassword || res.status === 401),
+          suspended: Boolean(data.suspended || res.status === 403),
+          hasPassword: data.hasPassword,
+          accountStatus: data.accountStatus,
+          message: data.message || 'Authentication failed.',
+        };
+      }
+      return {
+        success: true,
+        found: data.found,
+        hasPassword: Boolean(data.hasPassword),
+        backup: data.backup,
+        coachName: data.coachName,
+        accountStatus: data.accountStatus || data.backup?.accountStatus || 'active',
+        provider: data.provider,
+        persistent: data.persistent,
+        message: data.message,
+      };
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : 'Network error verifying password.';
+      return { success: false, message };
     }
   }
 

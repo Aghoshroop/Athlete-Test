@@ -27,6 +27,7 @@ export interface CloudBackupPayload {
   lastLoginAt?: string;
   firstSeenAt?: string;
   accountStatus?: CloudAccountStatus;
+  passwordHash?: string;
   adminModifiedAt?: string;
   adminNotes?: string;
   lastActiveZone?: SportZone;
@@ -53,6 +54,8 @@ export interface CloudSyncResponse {
   coachName?: string;
   role?: 'ADMIN' | 'COACH';
   accountStatus?: CloudAccountStatus;
+  hasPassword?: boolean;
+  invalidPassword?: boolean;
   suspended?: boolean;
   backup?: CloudBackupPayload;
   timestamp?: string;

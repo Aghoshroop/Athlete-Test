@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { AthleteMultiEventSummarySheet, TrialMeet } from '@/types/trials';
-import { resolveDisplayClub } from '@/lib/scoring/trial-ranking';
+import { formatDobDisplay, resolveDisplayClub } from '@/lib/scoring/trial-ranking';
 import { Download, Medal, Printer, ShieldCheck } from 'lucide-react';
 
 interface TrialCombinedStandingsCardProps {
@@ -225,7 +225,7 @@ export function TrialCombinedStandingsCard({
                     </td>
                     {showDob && (
                       <td className="py-2.5 px-2.5 font-mono font-bold text-slate-700 tabular-nums whitespace-nowrap align-top">
-                        {row.athlete.dateOfBirth || '—'}
+                        {formatDobDisplay(row.athlete.dateOfBirth) || '—'}
                       </td>
                     )}
                     <td className="py-2 px-3 align-top">

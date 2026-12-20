@@ -7,8 +7,11 @@ import {
 import {
   getActiveCloudStorageInfo,
   getCloudAccountRecord,
+  hashAccountPassword,
   recordAccountLoginHeartbeat,
   saveCloudAccountRecord,
+  stripSensitiveBackupFields,
+  verifyAccountPassword,
 } from '@/lib/admin/cloud-registry';
 import { CloudBackupPayload } from '@/types/cloud-backup';
 
@@ -44,20 +47,24 @@ export async function GET(req: NextRequest) {
         ? 'suspended'
         : 'active';
 
+      const hasPassword = Boolean(backup.passwordHash);
+      const safeBackup = stripSensitiveBackupFields(backup);
+
       return NextResponse.json(
         {
           success: true,
           found: true,
-          coachName: backup.coachName,
+          hasPassword,
+          coachName: safeBackup.coachName,
           role: isSystemAdminEmail(cleanEmail) ? 'ADMIN' : 'COACH',
           accountStatus,
           backup: {
-            ...backup,
+            ...safeBackup,
             accountStatus,
           },
           provider,
           persistent: provider !== 'Local Server Storage',
-          timestamp: backup.timestamp,
+          timestamp: safeBackup.timestamp,
         },
         { headers: NO_STORE_HEADERS }
       );
@@ -89,12 +96,13 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { email, payload, action, coachName, lastActiveZone } = body as {
+    const { email, payload, action, coachName, lastActiveZone, password } = body as {
       email?: string;
       payload?: CloudBackupPayload;
-      action?: 'login_ping' | 'sync';
+      action?: 'auth' | 'login_ping' | 'sync';
       coachName?: string;
       lastActiveZone?: CloudBackupPayload['lastActiveZone'];
+      password?: string;
     };
 
     if (!isValidCoachGmail(email)) {
@@ -105,6 +113,144 @@ export async function POST(req: NextRequest) {
     }
 
     const cleanEmail = normalizeEmail(email);
+
+    // Password-authenticated Gmail login / first-time password registration
+    if (action === 'auth') {
+      const trimmedPassword = (password || '').trim();
+      if (!trimmedPassword) {
+        return NextResponse.json(
+          {
+            success: false,
+            invalidPassword: true,
+            message: 'Password is required for every Gmail login.',
+          },
+          { status: 400, headers: NO_STORE_HEADERS }
+        );
+      }
+
+      const existing = await getCloudAccountRecord(cleanEmail);
+      const existingBackup = existing.backup;
+      const nowIso = new Date().toISOString();
+
+      if (existingBackup?.accountStatus === 'suspended' && !isSystemAdminEmail(cleanEmail)) {
+        return NextResponse.json(
+          {
+            success: false,
+            suspended: true,
+            accountStatus: 'suspended',
+            message: 'This account has been suspended by the System Administrator.',
+          },
+          { status: 403, headers: NO_STORE_HEADERS }
+        );
+      }
+
+      if (existingBackup?.passwordHash) {
+        const ok = verifyAccountPassword(trimmedPassword, existingBackup.passwordHash);
+        if (!ok) {
+          return NextResponse.json(
+            {
+              success: false,
+              invalidPassword: true,
+              hasPassword: true,
+              message: 'Incorrect password for this Gmail account. Please try again.',
+            },
+            { status: 401, headers: NO_STORE_HEADERS }
+          );
+        }
+
+        const safeBackup = stripSensitiveBackupFields(existingBackup);
+        return NextResponse.json(
+          {
+            success: true,
+            found: true,
+            hasPassword: true,
+            message: `Authenticated ${cleanEmail}`,
+            coachName: safeBackup.coachName,
+            role: isSystemAdminEmail(cleanEmail) ? 'ADMIN' : 'COACH',
+            accountStatus: isSystemAdminEmail(cleanEmail)
+              ? 'active'
+              : safeBackup.accountStatus || 'active',
+            backup: {
+              ...safeBackup,
+              accountStatus: isSystemAdminEmail(cleanEmail)
+                ? 'active'
+                : safeBackup.accountStatus || 'active',
+            },
+            provider: existing.provider,
+            persistent: existing.provider !== 'Local Server Storage',
+            timestamp: safeBackup.timestamp,
+          },
+          { headers: NO_STORE_HEADERS }
+        );
+      }
+
+      // First-time password setup (new account or legacy account without password yet)
+      if (trimmedPassword.length < 4) {
+        return NextResponse.json(
+          {
+            success: false,
+            invalidPassword: true,
+            hasPassword: false,
+            message: 'Please choose a password of at least 4 characters.',
+          },
+          { status: 400, headers: NO_STORE_HEADERS }
+        );
+      }
+
+      const passwordHash = hashAccountPassword(trimmedPassword);
+      const baseRecord: CloudBackupPayload = existingBackup
+        ? {
+            ...existingBackup,
+            passwordHash,
+            lastLoginAt: nowIso,
+            coachName:
+              existingBackup.coachName?.trim() || coachName?.trim() || 'Lead Coach',
+          }
+        : {
+            email: cleanEmail,
+            coachName: coachName?.trim() || 'Lead Coach',
+            timestamp: nowIso,
+            firstSeenAt: nowIso,
+            lastLoginAt: nowIso,
+            accountStatus: 'active',
+            passwordHash,
+            lastActiveZone: lastActiveZone || 'track_and_field',
+            version: '1.0.0',
+            athletes: [],
+            assessments: [],
+            competitions: [],
+            performances: [],
+            groups: [],
+            stats: {
+              athleteCount: 0,
+              assessmentCount: 0,
+              competitionCount: 0,
+              performanceCount: 0,
+              groupCount: 0,
+            },
+          };
+
+      const { provider, record } = await saveCloudAccountRecord(cleanEmail, baseRecord);
+      const safeRecord = stripSensitiveBackupFields(record);
+      return NextResponse.json(
+        {
+          success: true,
+          found: Boolean(existingBackup),
+          hasPassword: true,
+          message: existingBackup
+            ? `Password set and verified for ${cleanEmail}`
+            : `Account created and password set for ${cleanEmail}`,
+          coachName: safeRecord.coachName,
+          role: isSystemAdminEmail(cleanEmail) ? 'ADMIN' : 'COACH',
+          accountStatus: safeRecord.accountStatus || 'active',
+          backup: safeRecord,
+          provider,
+          persistent: provider !== 'Local Server Storage',
+          timestamp: safeRecord.timestamp,
+        },
+        { headers: NO_STORE_HEADERS }
+      );
+    }
 
     // Lightweight login presence ping without overwriting existing cloud athletes/assessments
     if (action === 'login_ping' || !payload) {
@@ -165,6 +311,7 @@ export async function POST(req: NextRequest) {
       accountStatus: isSystemAdminEmail(cleanEmail)
         ? 'active'
         : existing.backup?.accountStatus || payload.accountStatus || 'active',
+      passwordHash: existing.backup?.passwordHash,
       adminModifiedAt: existing.backup?.adminModifiedAt ?? payload.adminModifiedAt,
       adminNotes: existing.backup?.adminNotes ?? payload.adminNotes,
       lastActiveZone: lastActiveZone || payload.lastActiveZone || existing.backup?.lastActiveZone,

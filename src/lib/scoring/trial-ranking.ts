@@ -27,6 +27,21 @@ import {
 } from '@/lib/data/event-category-helpers';
 import { evaluateCategoryPerformance } from '@/lib/scoring/wa-points';
 
+/**
+ * Formats an ISO date string (YYYY-MM-DD) as DD/MM/YYYY for consistent Indian/WA display.
+ * Leaves empty strings as '' and preserves already-formatted DD/MM/YYYY or unrecognized values.
+ */
+export function formatDobDisplay(dob?: string | null): string {
+  const raw = (dob || '').trim();
+  if (!raw) return '';
+  const isoMatch = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (isoMatch) {
+    const [, y, m, d] = isoMatch;
+    return `${d.padStart(2, '0')}/${m.padStart(2, '0')}/${y}`;
+  }
+  return raw;
+}
+
 export const BOYS_MEN_GROUP_ORDER: CompetitionGroupCategory[] = ALL_COMPETITION_GROUPS.filter(
   (g) => COMPETITION_GROUPS_INFO[g].sex === 'male'
 );
@@ -561,7 +576,7 @@ export function exportTrialSheetToCsv(sheet: RankedTrialSheet, meet?: TrialMeet)
     const base = [
       row.rankDisplay,
       row.athlete.fullName,
-      ...(hasDobColumn ? [row.athlete.dateOfBirth || ''] : []),
+      ...(hasDobColumn ? [formatDobDisplay(row.athlete.dateOfBirth)] : []),
       ...(hasClubColumn ? [clubVal] : []),
       sheet.categoryLabel,
       sheet.eventName,
@@ -844,7 +859,7 @@ export function exportAthleteMultiEventSummaryToCsv(
     const base = [
       row.rank,
       row.athlete.fullName,
-      ...(hasDob ? [row.athlete.dateOfBirth || ''] : []),
+      ...(hasDob ? [formatDobDisplay(row.athlete.dateOfBirth)] : []),
       ...(hasClub ? [clubVal] : []),
       ...eventCells,
       row.eventsEnteredCount,
@@ -914,7 +929,7 @@ export function exportCombinedStandingsToCsv(
     const base = [
       row.rank,
       row.athlete.fullName,
-      ...(hasDob ? [row.athlete.dateOfBirth || ''] : []),
+      ...(hasDob ? [formatDobDisplay(row.athlete.dateOfBirth)] : []),
       ...(hasClub ? [clubVal] : []),
       breakdown,
       strengthLabel,
@@ -1141,7 +1156,7 @@ export function exportU14TriathlonComparisonToCsv(
     const base = [
       row.rank,
       row.athlete.fullName,
-      ...(hasDob ? [row.athlete.dateOfBirth || ''] : []),
+      ...(hasDob ? [formatDobDisplay(row.athlete.dateOfBirth)] : []),
       row.sprintConvertedFrom50m
         ? `${row.sprint60mTimeStr} (${row.sprintConvertedFrom50m})`
         : row.sprint60mTimeStr,

@@ -11,6 +11,8 @@ import {
   CheckCircle2,
   RefreshCw,
   Lock,
+  Eye,
+  EyeOff,
   FileText,
   HeartPulse,
   Cookie,
@@ -59,6 +61,9 @@ function CinematicSplashContent({
   // User input states (always blank at first so every user enters their mandatory Gmail)
   const [coachName, setCoachName] = useState('');
   const [coachEmail, setCoachEmail] = useState('');
+  const [coachPassword, setCoachPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [accountHasPassword, setAccountHasPassword] = useState<boolean | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
 
   // Cloud detection state
@@ -79,6 +84,7 @@ function CinematicSplashContent({
   const [isSubtitleDone, setIsSubtitleDone] = useState(false);
 
   const emailInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const coachNameRef = useRef(coachName);
 
@@ -98,6 +104,7 @@ function CinematicSplashContent({
       setCloudMessage(null);
       setVerifiedCloudName(null);
       setCorrectedNotice(null);
+      setAccountHasPassword(null);
       setShowEphemeralWarning(false);
     }
   };
@@ -176,6 +183,8 @@ function CinematicSplashContent({
         const res = await db.fetchCloudBackup(clean);
         const localVault = db.getAccountVault(clean);
         if (cancelled) return;
+
+        setAccountHasPassword(Boolean(res.hasPassword));
 
         const isDeployedHost =
           typeof window !== 'undefined' &&
@@ -261,6 +270,7 @@ function CinematicSplashContent({
   const handleCoachSubmit = async () => {
     const trimmedName = coachName.trim();
     const trimmedEmail = coachEmail.trim().toLowerCase();
+    const trimmedPassword = coachPassword.trim();
 
     if (!isValidCoachGmail(trimmedEmail)) {
       setErrorMessage('A valid @gmail.com address is mandatory for every coach and admin account.');
@@ -268,18 +278,53 @@ function CinematicSplashContent({
       return;
     }
 
+    if (!trimmedPassword) {
+      setErrorMessage('Password is required for every Gmail login.');
+      passwordInputRef.current?.focus();
+      return;
+    }
+
+    if (accountHasPassword !== true && trimmedPassword.length < 4) {
+      setErrorMessage('Please create a password of at least 4 characters.');
+      passwordInputRef.current?.focus();
+      return;
+    }
+
     setErrorMessage('');
     let backupToUse: CloudBackupPayload | null = null;
     let latestAccountStatus: 'active' | 'suspended' = 'active';
 
-    // Always verify fresh account status & backup directly against cloud on submit
+    // Always verify password & fresh account status directly against cloud on submit
     setIsCheckingCloud(true);
     try {
-      const res = await db.fetchCloudBackup(trimmedEmail);
-      latestAccountStatus = res.accountStatus || res.backup?.accountStatus || 'active';
-      if (res.found && res.backup) {
-        backupToUse = res.backup;
-        setFoundCloudBackup(res.backup);
+      const authRes = await db.authenticateWithPassword(
+        trimmedEmail,
+        trimmedPassword,
+        trimmedName || undefined
+      );
+
+      if (!authRes.success) {
+        if (authRes.suspended && !isSystemAdminEmail(trimmedEmail)) {
+          setErrorMessage(
+            authRes.message ||
+              'Access suspended by System Administrator. Contact aviroopdeca@gmail.com to reactivate this account.'
+          );
+          return;
+        }
+        setErrorMessage(authRes.message || 'Incorrect password for this Gmail account.');
+        if (authRes.invalidPassword) {
+          passwordInputRef.current?.focus();
+        }
+        return;
+      }
+
+      setAccountHasPassword(true);
+      latestAccountStatus = authRes.accountStatus || authRes.backup?.accountStatus || 'active';
+      if (authRes.found && authRes.backup) {
+        backupToUse = authRes.backup;
+        setFoundCloudBackup(authRes.backup);
+      } else if (authRes.backup) {
+        backupToUse = authRes.backup;
       } else {
         setFoundCloudBackup(null);
       }
@@ -523,6 +568,65 @@ function CinematicSplashContent({
               </div>
 
               <div>
+                <label className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-300 mb-1 ml-1">
+                  <span>
+                    Password <span className="text-rose-500">* Required</span>
+                  </span>
+                  {accountHasPassword === true ? (
+                    <span className="text-[10px] text-amber-400 font-semibold normal-case tracking-normal flex items-center gap-1">
+                      <Lock className="w-3 h-3" /> Password protected
+                    </span>
+                  ) : isValidCoachGmail(coachEmail) && accountHasPassword === false ? (
+                    <span className="text-[10px] text-emerald-400 font-semibold normal-case tracking-normal">
+                      New password setup
+                    </span>
+                  ) : null}
+                </label>
+                <div className="relative">
+                  <input
+                    ref={passwordInputRef}
+                    type={showPassword ? 'text' : 'password'}
+                    name="coach-gmail-password"
+                    required
+                    autoComplete="current-password"
+                    value={coachPassword}
+                    onChange={(e) => {
+                      setCoachPassword(e.target.value);
+                      if (errorMessage) setErrorMessage('');
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleCoachSubmit();
+                    }}
+                    placeholder={
+                      accountHasPassword === true
+                        ? 'Enter your account password...'
+                        : 'Create a password (min 4 chars)...'
+                    }
+                    className={`w-full bg-slate-950/90 border-b-2 rounded-t-xl px-4 pr-11 py-3 text-sm sm:text-base font-semibold text-white placeholder:text-slate-600 focus:outline-hidden transition shadow-inner ${
+                      coachPassword.trim().length > 0
+                        ? 'border-emerald-500 focus:border-emerald-400'
+                        : 'border-slate-700 focus:border-rose-500'
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                {isValidCoachGmail(coachEmail) && accountHasPassword === false && (
+                  <p className="mt-1 ml-1 text-[11px] text-slate-400">
+                    {foundCloudBackup
+                      ? 'Set a password once to lock this existing Gmail account.'
+                      : 'Choose a password to protect your new Gmail account.'}
+                  </p>
+                )}
+              </div>
+
+              <div>
                 <label className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 ml-1">
                   <span>
                     Coach Full Name <span className="text-rose-500">*</span>
@@ -602,7 +706,11 @@ function CinematicSplashContent({
 
               {(() => {
                 const emailReady = isValidCoachGmail(coachEmail);
-                const canSubmit = emailReady && !isCheckingCloud && (Boolean(coachName.trim()) || Boolean(verifiedCloudName) || emailReady);
+                const passwordReady =
+                  accountHasPassword === true
+                    ? coachPassword.trim().length > 0
+                    : coachPassword.trim().length >= 4;
+                const canSubmit = emailReady && passwordReady && !isCheckingCloud && (Boolean(coachName.trim()) || Boolean(verifiedCloudName) || emailReady);
                 return (
                   <button
                     type="button"

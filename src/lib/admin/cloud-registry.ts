@@ -40,6 +40,32 @@ export function createAdminSessionToken(email: string): string {
   return `${Buffer.from(payload).toString('base64url')}.${sig}`;
 }
 
+export function hashAccountPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+export function verifyAccountPassword(password: string, storedHash?: string | null): boolean {
+  if (!storedHash || !storedHash.includes(':')) return false;
+  try {
+    const [salt, keyHex] = storedHash.split(':');
+    if (!salt || !keyHex) return false;
+    const derived = crypto.scryptSync(password, salt, 64);
+    const stored = Buffer.from(keyHex, 'hex');
+    if (derived.length !== stored.length) return false;
+    return crypto.timingSafeEqual(derived, stored);
+  } catch {
+    return false;
+  }
+}
+
+export function stripSensitiveBackupFields(backup: CloudBackupPayload): CloudBackupPayload {
+  const { passwordHash: _omitted, ...safe } = backup;
+  void _omitted;
+  return safe;
+}
+
 export function verifyAdminSessionToken(token?: string | null): { valid: boolean; email?: string } {
   if (!token || !token.includes('.')) return { valid: false };
   try {

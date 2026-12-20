@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { TrialMeet, U14TriathlonComparisonSheet } from '@/types/trials';
-import { resolveDisplayClub } from '@/lib/scoring/trial-ranking';
+import { formatDobDisplay, resolveDisplayClub } from '@/lib/scoring/trial-ranking';
 import { Download, Medal, Printer, ShieldCheck } from 'lucide-react';
 
 interface TrialU14TriathlonCardProps {
@@ -203,7 +203,7 @@ export function TrialU14TriathlonCard({
                     </td>
                     {showDob && (
                       <td className="py-2.5 px-2 font-mono font-semibold text-slate-600 tabular-nums whitespace-nowrap">
-                        {row.athlete.dateOfBirth || '—'}
+                        {formatDobDisplay(row.athlete.dateOfBirth) || '—'}
                       </td>
                     )}
                     <td className="py-2 px-2 text-center border-l border-slate-200">

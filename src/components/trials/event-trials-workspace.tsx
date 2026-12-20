@@ -35,6 +35,7 @@ import {
   exportCombinedStandingsToCsv,
   exportTrialSheetToCsv,
   exportU14TriathlonComparisonToCsv,
+  formatDobDisplay,
   formatTrialMark,
   getTrialEventDisplayName,
   GIRLS_WOMEN_GROUP_ORDER,
@@ -399,7 +400,7 @@ function RosterSectionCard({
                                   : 'bg-indigo-500/20 text-indigo-300'
                                 }`}
                             >
-                              DOB: {ath.dateOfBirth}
+                              DOB: {formatDobDisplay(ath.dateOfBirth)}
                             </span>
                           )}
                           <span className="font-bold text-sm sm:text-sm truncate">
@@ -907,7 +908,7 @@ export function EventTrialsWorkspace({
     setRegNotice(
       existing
         ? `Updated ${entry.fullName} (${COMPETITION_GROUPS_INFO[entry.competitionCategory].label}) • ${entry.selectedEventIds.length} event(s).`
-        : `Registered ${entry.fullName}${entry.dateOfBirth ? ` (DOB: ${entry.dateOfBirth})` : ''} in ${COMPETITION_GROUPS_INFO[entry.competitionCategory].label} for ${entry.selectedEventIds.length} trial event(s).`
+        : `Registered ${entry.fullName}${entry.dateOfBirth ? ` (DOB: ${formatDobDisplay(entry.dateOfBirth)})` : ''} in ${COMPETITION_GROUPS_INFO[entry.competitionCategory].label} for ${entry.selectedEventIds.length} trial event(s).`
     );
     resetRegForm();
   };
@@ -1153,7 +1154,7 @@ export function EventTrialsWorkspace({
           .join('; ');
         return [
           escapeCell(ath.fullName),
-          escapeCell(ath.dateOfBirth),
+          escapeCell(formatDobDisplay(ath.dateOfBirth)),
           escapeCell(ath.sex === 'female' ? 'Girls / Women' : 'Boys / Men'),
           escapeCell(ath.ageDivision.toUpperCase()),
           escapeCell(COMPETITION_GROUPS_INFO[ath.competitionCategory].label),
@@ -3776,7 +3777,7 @@ export function EventTrialsWorkspace({
                                 )}
                                 {row.athlete.dateOfBirth?.trim() && (
                                   <span className="hidden sm:inline font-mono text-[10px] font-bold text-amber-400 shrink-0">
-                                    {row.athlete.dateOfBirth}
+                                    {formatDobDisplay(row.athlete.dateOfBirth)}
                                   </span>
                                 )}
                               </div>
@@ -4067,7 +4068,7 @@ export function EventTrialsWorkspace({
                             </span>
                             {row.athlete.dateOfBirth?.trim() && (
                               <span className="font-mono text-xs font-bold text-amber-400">
-                                DOB: {row.athlete.dateOfBirth}
+                                DOB: {formatDobDisplay(row.athlete.dateOfBirth)}
                               </span>
                             )}
                             {editingScoreNameId === row.athlete.id ? (
@@ -4889,7 +4890,7 @@ export function EventTrialsWorkspace({
                       <div className="font-bold text-sm truncate">{ath.fullName}</div>
                       {(ath.dateOfBirth || resolveDisplayClub(ath.clubOrSquad)) && (
                         <div className={`text-[11px] truncate ${mutedTextCls}`}>
-                          {ath.dateOfBirth ? `DOB: ${ath.dateOfBirth}` : ''}
+                          {ath.dateOfBirth ? `DOB: ${formatDobDisplay(ath.dateOfBirth)}` : ''}
                           {ath.dateOfBirth && resolveDisplayClub(ath.clubOrSquad)
                             ? ' • '
                             : ''}

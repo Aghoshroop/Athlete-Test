@@ -17,6 +17,9 @@ import {
   Download,
   ShieldCheck,
   Smartphone,
+  Lock,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 interface CloudSyncModalProps {
@@ -40,6 +43,8 @@ function CloudSyncModalContent({
     const candidate = (currentEmail || db.getCoachEmail() || '').trim();
     return isValidCoachGmail(candidate) ? candidate : '';
   });
+  const [password, setPassword] = useState<string>('');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [isRestoring, setIsRestoring] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(() => db.getLastCloudSyncTime());
@@ -123,11 +128,34 @@ function CloudSyncModalContent({
       return;
     }
 
+    if (!password.trim()) {
+      setStatusMessage({
+        type: 'error',
+        text: 'Please enter the account password to restore this Gmail backup.',
+      });
+      return;
+    }
+
     setIsRestoring(true);
     setStatusMessage(null);
 
     try {
-      const res = await db.fetchCloudBackup(email);
+      const authRes = await db.authenticateWithPassword(email, password.trim());
+      if (!authRes.success) {
+        setStatusMessage({
+          type: 'error',
+          text: authRes.message || 'Incorrect password for this Gmail account.',
+        });
+        return;
+      }
+
+      const res = {
+        found: authRes.found,
+        backup: authRes.backup,
+        accountStatus: authRes.accountStatus,
+        provider: authRes.provider,
+        persistent: authRes.persistent,
+      };
       if (res.found && res.backup) {
         if (res.accountStatus === 'suspended' || res.backup.accountStatus === 'suspended') {
           setStatusMessage({
@@ -314,8 +342,31 @@ function CloudSyncModalContent({
                 className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3.5 py-2 text-xs font-semibold text-white placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-rose-500"
               />
             </div>
+            <div className="pt-1">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1 mb-1">
+                <Lock className="w-3 h-3 text-rose-400" />
+                <span>Account Password (required to restore)</span>
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter Gmail account password..."
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3.5 pr-9 py-2 text-xs font-semibold text-white placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-rose-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                >
+                  {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+            </div>
             <p className="text-[11px] text-slate-400">
-              Whenever you open this website on another phone or computer, typing this same Gmail will immediately restore all your athletes and test history.
+              Whenever you open this website on another phone or computer, entering this Gmail and password will immediately restore all your athletes and test history.
             </p>
           </div>
 
