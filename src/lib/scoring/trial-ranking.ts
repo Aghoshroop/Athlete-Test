@@ -16,6 +16,8 @@ import {
   TrialPerformanceEntry,
   TrialPerformanceStatus,
   TriathlonVariantRecommendation,
+  U14TriathlonComparisonRow,
+  U14TriathlonComparisonSheet,
   U16PentathlonSummary,
 } from '@/types/trials';
 import { SEED_ATHLETICS_EVENTS } from '@/lib/data/seed-events';
@@ -918,6 +920,239 @@ export function exportCombinedStandingsToCsv(
       strengthLabel,
       `${row.eventsScoredCount}/${row.eventsEnteredCount}`,
       row.totalOfficialPoints,
+    ];
+    lines.push(base.map(escapeCsvCell).join(','));
+  }
+
+  return lines.join('\r\n');
+}
+
+/**
+ * Converts a 50m sprint time (seconds) into an equivalent 60m dash time (seconds)
+ * using standard sprint velocity continuation (60m ≈ 50m * 1.175).
+ */
+export function convert50mTo60mDash(time50mSec: number): number {
+  return Number((time50mSec * 1.175).toFixed(2));
+}
+
+/**
+ * Builds U14-only Triathlon A / B / C comparison sheets (Boys U14 & Girls U14),
+ * automatically converting 50m times to 60m dash points when 60m was not run directly.
+ */
+export function buildU14TriathlonComparisonSheets(
+  athletes: TrialAthleteEntry[],
+  rankedSheets: RankedTrialSheet[]
+): U14TriathlonComparisonSheet[] {
+  const u14Categories: CompetitionGroupCategory[] = [
+    'sub_junior_boys_u14',
+    'sub_junior_girls_u14',
+  ];
+  const sheets: U14TriathlonComparisonSheet[] = [];
+
+  for (const cat of u14Categories) {
+    const groupAthletes = athletes.filter((a) => a.competitionCategory === cat);
+    if (groupAthletes.length === 0) continue;
+
+    const groupSheets = rankedSheets.filter((s) => s.competitionCategory === cat);
+    if (groupSheets.length === 0) continue;
+
+    const rowsUnsorted = groupAthletes
+      .filter((a) => a.selectedEventIds.length > 0)
+      .map((ath) => {
+        const byCode = new Map<string, RankedTrialRow>();
+        for (const sheet of groupSheets) {
+          const match = sheet.rows.find((r) => r.athlete.id === ath.id);
+          if (!match) continue;
+          const norm = sheet.eventCode.toLowerCase().replace(/\s+/g, '_').replace(/-/g, '_');
+          const prev = byCode.get(norm);
+          if (!prev || (match.waPoints ?? 0) > (prev.waPoints ?? 0)) {
+            byCode.set(norm, match);
+          }
+        }
+
+        // 1. 60m Dash (or convert 50m -> 60m Dash)
+        let sprint60mTimeStr = '—';
+        let sprintConvertedFrom50m: string | undefined;
+        let sprint60mPoints = 0;
+
+        const row60m = byCode.get('60m');
+        const row50m = byCode.get('50m');
+        if (row60m && row60m.status === 'OK' && row60m.bestMark !== undefined) {
+          sprint60mTimeStr = row60m.bestMarkFormatted;
+          sprint60mPoints = row60m.waPoints ?? 0;
+        } else if (row50m && row50m.status === 'OK' && row50m.bestMark !== undefined) {
+          const conv60m = convert50mTo60mDash(row50m.bestMark);
+          const eval60 = evaluateCategoryPerformance(
+            '60m',
+            conv60m,
+            cat,
+            row50m.windMps,
+            row50m.timingMethod || 'FAT'
+          );
+          sprint60mTimeStr = `${conv60m.toFixed(2)}s`;
+          sprintConvertedFrom50m = `50m: ${row50m.bestMarkFormatted} → 60m`;
+          sprint60mPoints = eval60.waPoints;
+        }
+
+        // 2. Long Jump (5m Approach or standard LJ)
+        const lj5m = byCode.get('long_jump_5m');
+        const ljStd = byCode.get('long_jump');
+        const ljRow =
+          (lj5m?.waPoints ?? 0) >= (ljStd?.waPoints ?? 0) ? lj5m ?? ljStd : ljStd ?? lj5m;
+        const longJumpMarkStr =
+          ljRow && ljRow.status === 'OK' && ljRow.bestMark !== undefined
+            ? ljRow.bestMarkFormatted
+            : '—';
+        const longJumpPoints = ljRow && ljRow.status === 'OK' ? ljRow.waPoints ?? 0 : 0;
+
+        const baseTwoEvents = sprint60mPoints + longJumpPoints;
+
+        const buildVariant = (codes: string[]) => {
+          let bestRow: RankedTrialRow | undefined;
+          for (const code of codes) {
+            const candidate = byCode.get(code);
+            if (
+              candidate &&
+              candidate.status === 'OK' &&
+              candidate.bestMark !== undefined &&
+              (!bestRow || (candidate.waPoints ?? 0) > (bestRow.waPoints ?? 0))
+            ) {
+              bestRow = candidate;
+            }
+          }
+          const thirdPts = bestRow ? bestRow.waPoints ?? 0 : 0;
+          return {
+            totalPoints: baseTwoEvents + thirdPts,
+            thirdEventMarkStr: bestRow ? bestRow.bestMarkFormatted : '—',
+            thirdEventPoints: thirdPts,
+            hasThirdEvent: Boolean(bestRow),
+          };
+        };
+
+        const triathlonA = buildVariant(['high_jump']);
+        const triathlonB = buildVariant(['back_throw_1kg', 'shot_put']);
+        const triathlonC = buildVariant(['600m_trial', '800m']);
+
+        const candidates: Array<{
+          label: 'Triathlon A' | 'Triathlon B' | 'Triathlon C';
+          pts: number;
+          hasThird: boolean;
+        }> = [
+          { label: 'Triathlon A', pts: triathlonA.totalPoints, hasThird: triathlonA.hasThirdEvent },
+          { label: 'Triathlon B', pts: triathlonB.totalPoints, hasThird: triathlonB.hasThirdEvent },
+          { label: 'Triathlon C', pts: triathlonC.totalPoints, hasThird: triathlonC.hasThirdEvent },
+        ];
+
+        const scoredWithThird = candidates.filter((c) => c.hasThird);
+        const pool = scoredWithThird.length > 0 ? scoredWithThird : candidates;
+        pool.sort((a, b) => b.pts - a.pts);
+
+        const bestVariant: U14TriathlonComparisonRow['bestVariant'] =
+          pool[0] && pool[0].pts > 0 && scoredWithThird.length > 0 ? pool[0].label : '—';
+        const bestTotalPoints =
+          scoredWithThird.length > 0
+            ? pool[0].pts
+            : baseTwoEvents;
+
+        return {
+          athlete: ath,
+          sprint60mTimeStr,
+          sprintConvertedFrom50m,
+          sprint60mPoints,
+          longJumpMarkStr,
+          longJumpPoints,
+          triathlonA,
+          triathlonB,
+          triathlonC,
+          bestVariant,
+          bestTotalPoints,
+        };
+      });
+
+    if (rowsUnsorted.length === 0) continue;
+
+    rowsUnsorted.sort((a, b) => {
+      if (b.bestTotalPoints !== a.bestTotalPoints) return b.bestTotalPoints - a.bestTotalPoints;
+      return a.athlete.fullName.localeCompare(b.athlete.fullName);
+    });
+
+    let prevPts: number | null = null;
+    let prevRank = 0;
+    const rows: U14TriathlonComparisonRow[] = rowsUnsorted.map((r, idx) => {
+      const rank = prevPts !== null && r.bestTotalPoints === prevPts ? prevRank : idx + 1;
+      prevPts = r.bestTotalPoints;
+      prevRank = rank;
+      return { rank, ...r };
+    });
+
+    const meta = COMPETITION_GROUPS_INFO[cat];
+    sheets.push({
+      sheetKey: `u14-tri::${cat}`,
+      meetId: groupAthletes[0].meetId,
+      competitionCategory: cat,
+      categoryLabel: meta.label,
+      categoryShortLabel: meta.shortLabel,
+      sex: meta.sex,
+      rows,
+    });
+  }
+
+  return sheets;
+}
+
+export function exportU14TriathlonComparisonToCsv(
+  sheet: U14TriathlonComparisonSheet,
+  meet?: TrialMeet
+): string {
+  const lines: string[] = [];
+  lines.push(
+    [
+      escapeCsvCell(meet?.name || 'Event Selection Trials'),
+      escapeCsvCell(meet?.venue || ''),
+      escapeCsvCell(meet?.date || ''),
+    ].join(',')
+  );
+  lines.push(
+    [
+      escapeCsvCell(`Age Group: ${sheet.categoryLabel}`),
+      escapeCsvCell('U14 Triathlon A / B / C Comparison (with 50m → 60m Dash Conversion)'),
+    ].join(',')
+  );
+  lines.push('');
+
+  const hasDob = sheet.rows.some((r) => Boolean(r.athlete.dateOfBirth?.trim()));
+  const headers = [
+    'Rank',
+    'Athlete Name',
+    ...(hasDob ? ['DOB'] : []),
+    '60m Dash (or 50m→60m)',
+    '60m Pts',
+    'Long Jump',
+    'LJ Pts',
+    'Triathlon A Total (HJ)',
+    'Triathlon B Total (Back Throw)',
+    'Triathlon C Total (600m)',
+    'Best Variant',
+    'Best Total Points',
+  ];
+  lines.push(headers.map(escapeCsvCell).join(','));
+
+  for (const row of sheet.rows) {
+    const base = [
+      row.rank,
+      row.athlete.fullName,
+      ...(hasDob ? [row.athlete.dateOfBirth || ''] : []),
+      row.sprintConvertedFrom50m
+        ? `${row.sprint60mTimeStr} (${row.sprintConvertedFrom50m})`
+        : row.sprint60mTimeStr,
+      row.sprint60mPoints,
+      row.longJumpMarkStr,
+      row.longJumpPoints,
+      row.triathlonA.totalPoints,
+      row.triathlonB.totalPoints,
+      row.triathlonC.totalPoints,
+      row.bestVariant,
+      row.bestTotalPoints,
     ];
     lines.push(base.map(escapeCsvCell).join(','));
   }

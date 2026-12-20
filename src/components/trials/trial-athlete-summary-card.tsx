@@ -28,12 +28,14 @@ export function TrialAthleteSummaryCard({
 }: TrialAthleteSummaryCardProps) {
   const isFemale = sheet.sex === 'female';
   const sectionLabel = isFemale ? 'GIRLS / WOMEN' : 'BOYS / MEN';
-  const accentRule = isFemale ? 'border-rose-700' : 'border-slate-900';
-  const accentBar = isFemale ? 'bg-rose-700' : 'bg-slate-900';
-  const accentText = isFemale ? 'text-rose-800' : 'text-slate-800';
+  const accentRule = isFemale ? 'border-rose-300' : 'border-indigo-300';
+  const accentBar = isFemale
+    ? 'bg-gradient-to-r from-rose-500 via-pink-500 to-rose-600'
+    : 'bg-gradient-to-r from-indigo-600 via-sky-500 to-indigo-700';
+  const accentText = isFemale ? 'text-rose-700' : 'text-indigo-700';
   const accentBadge = isFemale
-    ? 'bg-rose-50 border-rose-300 text-rose-900'
-    : 'bg-slate-100 border-slate-300 text-slate-900';
+    ? 'bg-rose-50 border-rose-200 text-rose-800'
+    : 'bg-indigo-50 border-indigo-200 text-indigo-800';
 
   const showDob = sheet.rows.some((r) => Boolean(r.athlete.dateOfBirth?.trim()));
   const showClub = sheet.rows.some((r) => Boolean(resolveDisplayClub(r.athlete.clubOrSquad)));
@@ -91,7 +93,7 @@ export function TrialAthleteSummaryCard({
         )}
 
         {/* Official Championship Header */}
-        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b-2 border-slate-900">
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b-2 border-indigo-200">
           <div>
             {displayOrg && (
               <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-500">
@@ -124,7 +126,7 @@ export function TrialAthleteSummaryCard({
         <div className={`mt-4 overflow-x-auto border-y-2 ${accentRule}`}>
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-100/90 text-slate-900 border-b border-slate-400">
+              <tr className={`${isFemale ? 'bg-rose-50/90 text-rose-950' : 'bg-indigo-50/90 text-indigo-950'} border-b border-slate-300`}>
                 <th className="py-2.5 px-2 font-black uppercase tracking-wider w-12 text-center">
                   Rank
                 </th>

@@ -28,12 +28,14 @@ export function TrialResultSheetCard({
 }: TrialResultSheetCardProps) {
   const isFemale = sheet.sex === 'female';
   const sectionLabel = isFemale ? 'GIRLS / WOMEN' : 'BOYS / MEN';
-  const accentRule = isFemale ? 'border-rose-700' : 'border-slate-900';
-  const accentBar = isFemale ? 'bg-rose-700' : 'bg-slate-900';
-  const accentText = isFemale ? 'text-rose-800' : 'text-slate-800';
+  const accentRule = isFemale ? 'border-rose-300' : 'border-indigo-300';
+  const accentBar = isFemale
+    ? 'bg-gradient-to-r from-rose-500 via-pink-500 to-rose-600'
+    : 'bg-gradient-to-r from-indigo-600 via-sky-500 to-indigo-700';
+  const accentText = isFemale ? 'text-rose-700' : 'text-indigo-700';
   const accentBadge = isFemale
-    ? 'bg-rose-50 border-rose-300 text-rose-900'
-    : 'bg-slate-100 border-slate-300 text-slate-900';
+    ? 'bg-rose-50 border-rose-200 text-rose-800'
+    : 'bg-indigo-50 border-indigo-200 text-indigo-800';
 
   const maxAttempts = Math.max(
     0,
@@ -261,7 +263,7 @@ export function TrialResultSheetCard({
         >
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-100/90 text-slate-900 border-b border-slate-400">
+              <tr className={`${isFemale ? 'bg-rose-50/90 text-rose-950' : 'bg-indigo-50/90 text-indigo-950'} border-b border-slate-300`}>
                 <th className="py-2.5 px-2.5 font-black uppercase tracking-wider w-14 text-center">
                   Rank
                 </th>

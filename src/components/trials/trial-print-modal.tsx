@@ -6,11 +6,13 @@ import { RankedTrialSheet, TrialMeet } from '@/types/trials';
 import { db } from '@/lib/storage/local-storage-db';
 import {
   buildAthleteMultiEventSummaries,
+  buildU14TriathlonComparisonSheets,
   exportAllTrialSheetsToCsv,
   exportTrialSheetToCsv,
 } from '@/lib/scoring/trial-ranking';
 import { TrialResultSheetCard } from './trial-result-sheet-card';
 import { TrialCombinedStandingsCard } from './trial-combined-standings-card';
+import { TrialU14TriathlonCard } from './trial-u14-triathlon-card';
 import { Download, Printer, X } from 'lucide-react';
 
 export interface TrialPrintModalProps {
@@ -79,7 +81,19 @@ export function TrialPrintModal({
     });
   }, [divisionFilter, includeCombinedPages, meet, scope, sheets]);
 
-  const totalPrintPages = filteredSheets.length + filteredCombinedSheets.length;
+  const filteredU14TriSheets = useMemo(() => {
+    if (!meet || scope === 'single' || !includeCombinedPages) return [];
+    if (divisionFilter !== 'all' && divisionFilter !== 'u14') return [];
+    const meetAthletes = db.getTrialAthletes(meet.id);
+    return buildU14TriathlonComparisonSheets(meetAthletes, sheets).filter((s) => {
+      if (scope === 'male' && s.sex !== 'male') return false;
+      if (scope === 'female' && s.sex !== 'female') return false;
+      return true;
+    });
+  }, [divisionFilter, includeCombinedPages, meet, scope, sheets]);
+
+  const totalPrintPages =
+    filteredSheets.length + filteredCombinedSheets.length + filteredU14TriSheets.length;
 
   if (!isOpen || !meet) return null;
 
@@ -242,7 +256,7 @@ export function TrialPrintModal({
         </div>
 
         {/* Printable A4 Sheet Stack */}
-        <div className="printable-scroll-body overflow-y-auto p-3 sm:p-6 space-y-6 print:space-y-0 bg-slate-200/90 print:bg-white">
+        <div className="printable-scroll-body overflow-y-auto p-3 sm:p-6 space-y-6 print:space-y-0 bg-white">
           {totalPrintPages === 0 ? (
             <div className="bg-white rounded-xl p-8 text-center text-slate-600 text-sm font-semibold">
               No sheets match this filter yet.
@@ -267,6 +281,17 @@ export function TrialPrintModal({
                   meet={meet}
                   clubName={clubName}
                   pageNumber={filteredSheets.length + idx + 1}
+                  totalPages={totalPrintPages}
+                  forPrint
+                />
+              ))}
+              {filteredU14TriSheets.map((triSheet, idx) => (
+                <TrialU14TriathlonCard
+                  key={`print-packet-${triSheet.sheetKey}`}
+                  sheet={triSheet}
+                  meet={meet}
+                  clubName={clubName}
+                  pageNumber={filteredSheets.length + filteredCombinedSheets.length + idx + 1}
                   totalPages={totalPrintPages}
                   forPrint
                 />

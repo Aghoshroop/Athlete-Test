@@ -167,6 +167,38 @@ export interface AthleteMultiEventSummarySheet {
   rows: AthleteMultiEventSummaryRow[];
 }
 
+export interface U14TriathlonVariantScore {
+  totalPoints: number;
+  thirdEventMarkStr: string;
+  thirdEventPoints: number;
+  hasThirdEvent: boolean;
+}
+
+export interface U14TriathlonComparisonRow {
+  rank: number;
+  athlete: TrialAthleteEntry;
+  sprint60mTimeStr: string;
+  sprintConvertedFrom50m?: string;
+  sprint60mPoints: number;
+  longJumpMarkStr: string;
+  longJumpPoints: number;
+  triathlonA: U14TriathlonVariantScore;
+  triathlonB: U14TriathlonVariantScore;
+  triathlonC: U14TriathlonVariantScore;
+  bestVariant: 'Triathlon A' | 'Triathlon B' | 'Triathlon C' | '—';
+  bestTotalPoints: number;
+}
+
+export interface U14TriathlonComparisonSheet {
+  sheetKey: string;
+  meetId: string;
+  competitionCategory: CompetitionGroupCategory;
+  categoryLabel: string;
+  categoryShortLabel: string;
+  sex: SexGroup;
+  rows: U14TriathlonComparisonRow[];
+}
+
 export interface TrialBackupData {
   meets: TrialMeet[];
   athletes: TrialAthleteEntry[];

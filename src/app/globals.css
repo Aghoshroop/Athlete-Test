@@ -119,7 +119,8 @@ header *::-webkit-scrollbar {
     max-height: none !important;
     min-height: 0 !important;
     overflow: visible !important;
-    background: transparent !important;
+    background: #ffffff !important;
+    background-color: #ffffff !important;
     padding: 0 !important;
     margin: 0 !important;
     border: none !important;
@@ -138,7 +139,8 @@ header *::-webkit-scrollbar {
     max-height: none !important;
     min-height: 0 !important;
     overflow: visible !important;
-    background: transparent !important;
+    background: #ffffff !important;
+    background-color: #ffffff !important;
     padding: 0 !important;
     margin: 0 !important;
     border: none !important;
@@ -155,7 +157,8 @@ header *::-webkit-scrollbar {
     max-height: none !important;
     min-height: 0 !important;
     overflow: visible !important;
-    background: transparent !important;
+    background: #ffffff !important;
+    background-color: #ffffff !important;
     padding: 0 !important;
     margin: 0 !important;
     gap: 0 !important;

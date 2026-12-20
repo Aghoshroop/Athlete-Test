@@ -19,6 +19,7 @@ import {
   TrialMeet,
   TrialPerformanceEntry,
   TrialPerformanceStatus,
+  U14TriathlonComparisonSheet,
 } from '@/types/trials';
 import { db } from '@/lib/storage/local-storage-db';
 import {
@@ -26,11 +27,13 @@ import {
   buildAthleteMultiEventSummaries,
   buildGroupWiseEventSheets,
   buildTrialEventCatalog,
+  buildU14TriathlonComparisonSheets,
   deriveBestFromEntry,
   exportAllTrialSheetsToCsv,
   exportAthleteMultiEventSummaryToCsv,
   exportCombinedStandingsToCsv,
   exportTrialSheetToCsv,
+  exportU14TriathlonComparisonToCsv,
   formatTrialMark,
   getTrialEventDisplayName,
   GIRLS_WOMEN_GROUP_ORDER,
@@ -43,6 +46,7 @@ import { evaluateCategoryPerformance, TimingMethod } from '@/lib/scoring/wa-poin
 import { TrialResultSheetCard } from './trial-result-sheet-card';
 import { TrialAthleteSummaryCard } from './trial-athlete-summary-card';
 import { TrialCombinedStandingsCard } from './trial-combined-standings-card';
+import { TrialU14TriathlonCard } from './trial-u14-triathlon-card';
 import {
   ArrowUpDown,
   Award,
@@ -643,7 +647,7 @@ export function EventTrialsWorkspace({
 
   // --- Result View State ---
   const [resultsReportMode, setResultsReportMode] = useState<
-    'events' | 'athlete-summary' | 'combined-standings'
+    'events' | 'athlete-summary' | 'combined-standings' | 'u14-triathlon'
   >('events');
   const [isSummaryPrintOpen, setIsSummaryPrintOpen] = useState(false);
   const [resultsSectionFilter, setResultsSectionFilter] = useState<'all' | 'male' | 'female'>('all');
@@ -1544,6 +1548,36 @@ export function EventTrialsWorkspace({
   const handleExportCombinedStandingsCsv = (sheet: AthleteMultiEventSummarySheet) => {
     const csv = exportCombinedStandingsToCsv(sheet, activeMeet);
     const slug = `${sheet.categoryShortLabel}-combined-points-standings`
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-');
+    downloadCsv(`${slug}.csv`, csv);
+  };
+
+  const u14TriathlonSheets = useMemo(
+    () => buildU14TriathlonComparisonSheets(meetAthletes, allRankedSheets),
+    [meetAthletes, allRankedSheets]
+  );
+
+  const filteredU14TriathlonSheets = useMemo(() => {
+    const q = resultsSearch.trim().toLowerCase();
+    return u14TriathlonSheets.filter((s) => {
+      if (resultsSectionFilter !== 'all' && s.sex !== resultsSectionFilter) return false;
+      if (resultsDivisionFilter !== 'all' && resultsDivisionFilter !== 'u14') return false;
+      if (!q) return true;
+      return (
+        s.categoryLabel.toLowerCase().includes(q) ||
+        s.rows.some(
+          (r) =>
+            r.athlete.fullName.toLowerCase().includes(q) ||
+            (r.athlete.dateOfBirth || '').toLowerCase().includes(q)
+        )
+      );
+    });
+  }, [u14TriathlonSheets, resultsDivisionFilter, resultsSearch, resultsSectionFilter]);
+
+  const handleExportU14TriathlonCsv = (sheet: U14TriathlonComparisonSheet) => {
+    const csv = exportU14TriathlonComparisonToCsv(sheet, activeMeet);
+    const slug = `${sheet.categoryShortLabel}-triathlon-abc`
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-');
     downloadCsv(`${slug}.csv`, csv);
@@ -4355,14 +4389,18 @@ export function EventTrialsWorkspace({
                     ? 'Official Group-Wise Ranked Result Pages (1 Page = 1 Event + 1 Age Group)'
                     : resultsReportMode === 'athlete-summary'
                       ? 'Athlete Multi-Event Performance & Official Points Report'
-                      : 'Combined Total Points Standings (All Events Per Age Group)'}
+                      : resultsReportMode === 'combined-standings'
+                        ? 'Combined Total Points Standings (All Events Per Age Group)'
+                        : 'U14 Triathlon A / B / C Comparison (50m → 60m Dash Conversion)'}
                 </h3>
                 <p className={`text-[11px] ${mutedTextCls}`}>
                   {resultsReportMode === 'events'
                     ? 'Every sheet contains ONLY athletes in that Age Group who registered for that exact event, automatically sorted Rank #1 to Last Performer.'
                     : resultsReportMode === 'athlete-summary'
                       ? 'Side-by-side matrix of each athlete’s performances across all their events with official WA / AFI points and total points.'
-                      : 'Official A4 report showing each athlete’s name, all contested events & points, and combined total points ranked #1 to last.'}
+                      : resultsReportMode === 'combined-standings'
+                        ? 'Official A4 report showing each athlete’s name, all contested events & points, and combined total points ranked #1 to last.'
+                        : 'U14-only sheet converting 50m Sprint to 60m Dash and showing Triathlon A (+HJ), Triathlon B (+Back Throw), and Triathlon C (+600m) totals side-by-side.'}
                 </p>
               </div>
 
@@ -4403,6 +4441,18 @@ export function EventTrialsWorkspace({
                     <Trophy className="w-3.5 h-3.5" />
                     Combined Points
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setResultsReportMode('u14-triathlon')}
+                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                      resultsReportMode === 'u14-triathlon'
+                        ? 'bg-indigo-400 text-slate-950 font-black'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    U14 Tri A/B/C
+                  </button>
                 </div>
 
                 {resultsReportMode === 'events' && (
@@ -4424,7 +4474,9 @@ export function EventTrialsWorkspace({
                   disabled={
                     resultsReportMode === 'events'
                       ? filteredResultSheets.length === 0
-                      : filteredSummarySheets.length === 0
+                      : resultsReportMode === 'u14-triathlon'
+                        ? filteredU14TriathlonSheets.length === 0
+                        : filteredSummarySheets.length === 0
                   }
                   onClick={() => {
                     if (resultsReportMode === 'events') {
@@ -4567,7 +4619,32 @@ export function EventTrialsWorkspace({
             )}
           </div>
 
-          {resultsReportMode === 'combined-standings' ? (
+          {resultsReportMode === 'u14-triathlon' ? (
+            filteredU14TriathlonSheets.length === 0 ? (
+              <div className={`rounded-2xl p-10 text-center space-y-2 ${cardCls}`}>
+                <Sparkles className="w-8 h-8 mx-auto text-indigo-400 opacity-80" />
+                <h4 className="font-black text-base">No U14 Triathlon Data Yet</h4>
+                <p className={`text-xs max-w-md mx-auto ${mutedTextCls}`}>
+                  Register U14 Boys or U14 Girls athletes and record marks (50m/60m, Long Jump, High Jump, Back Throw, 600m) to compare Triathlon A, B, and C totals.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {filteredU14TriathlonSheets.map((sheet, idx) => (
+                  <TrialU14TriathlonCard
+                    key={sheet.sheetKey}
+                    sheet={sheet}
+                    meet={activeMeet}
+                    clubName={clubName}
+                    pageNumber={idx + 1}
+                    totalPages={filteredU14TriathlonSheets.length}
+                    onExportCsv={handleExportU14TriathlonCsv}
+                    onPrint={() => setIsSummaryPrintOpen(true)}
+                  />
+                ))}
+              </div>
+            )
+          ) : resultsReportMode === 'combined-standings' ? (
             filteredSummarySheets.length === 0 ? (
               <div className={`rounded-2xl p-10 text-center space-y-2 ${cardCls}`}>
                 <Trophy className="w-8 h-8 mx-auto text-sky-400 opacity-80" />
@@ -4670,12 +4747,18 @@ export function EventTrialsWorkspace({
             <div className="bg-slate-900 text-white px-4 sm:px-6 py-3 flex items-center justify-between gap-2 no-print shrink-0 border-b border-slate-800">
               <div className="min-w-0">
                 <h3 className="font-bold text-xs sm:text-sm text-white truncate">
-                  {resultsReportMode === 'combined-standings'
-                    ? 'Combined Total Points Standings — Print Preview'
-                    : 'Multi-Event Athlete Points Summary — Print Preview'}
+                  {resultsReportMode === 'u14-triathlon'
+                    ? 'U14 Triathlon A / B / C Comparison — Print Preview'
+                    : resultsReportMode === 'combined-standings'
+                      ? 'Combined Total Points Standings — Print Preview'
+                      : 'Multi-Event Athlete Points Summary — Print Preview'}
                 </h3>
                 <p className="text-[11px] text-slate-400 truncate">
-                  {activeMeet.name} • {filteredSummarySheets.length} Page(s)
+                  {activeMeet.name} •{' '}
+                  {resultsReportMode === 'u14-triathlon'
+                    ? filteredU14TriathlonSheets.length
+                    : filteredSummarySheets.length}{' '}
+                  Page(s)
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -4697,8 +4780,20 @@ export function EventTrialsWorkspace({
                 </button>
               </div>
             </div>
-            <div className="printable-scroll-body overflow-y-auto p-3 sm:p-6 space-y-6 print:space-y-0 bg-slate-200/90 print:bg-white">
-              {filteredSummarySheets.map((sheet, idx) =>
+            <div className="printable-scroll-body overflow-y-auto p-3 sm:p-6 space-y-6 print:space-y-0 bg-white">
+              {resultsReportMode === 'u14-triathlon'
+                ? filteredU14TriathlonSheets.map((sheet, idx) => (
+                    <TrialU14TriathlonCard
+                      key={`print-${sheet.sheetKey}`}
+                      sheet={sheet}
+                      meet={activeMeet}
+                      clubName={clubName}
+                      pageNumber={idx + 1}
+                      totalPages={filteredU14TriathlonSheets.length}
+                      forPrint
+                    />
+                  ))
+                : filteredSummarySheets.map((sheet, idx) =>
                 resultsReportMode === 'combined-standings' ? (
                   <TrialCombinedStandingsCard
                     key={`print-comb-${sheet.sheetKey}`}
