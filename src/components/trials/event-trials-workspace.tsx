@@ -1284,6 +1284,29 @@ export function EventTrialsWorkspace({
     }, 1500);
   };
 
+  const handleSetAllTimingForSheet = (sheet: RankedTrialSheet, method: TimingMethod) => {
+    const now = new Date().toISOString();
+    for (const row of sheet.rows) {
+      const existing = row.entry;
+      const updated: TrialPerformanceEntry = {
+        id: existing?.id || generateId('trial-perf'),
+        meetId: activeMeet.id,
+        trialAthleteId: row.athlete.id,
+        eventId: sheet.eventId,
+        competitionCategory: sheet.competitionCategory,
+        attempts: existing?.attempts,
+        rawMark: existing?.rawMark,
+        timingMethod: method,
+        windMps: existing?.windMps,
+        status: existing?.status ?? 'OK',
+        notes: existing?.notes,
+        updatedAt: now,
+      };
+      db.saveTrialPerformance(updated);
+    }
+    setTrialPerformances(db.getTrialPerformances());
+  };
+
   // --- Result View Filtered Sheets ---
   const filteredResultSheets = useMemo(() => {
     const q = resultsSearch.trim().toLowerCase();
@@ -2978,6 +3001,41 @@ export function EventTrialsWorkspace({
                   </div>
 
                   <div className="grid grid-cols-2 sm:flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                    {resolvedScoreSheet.unit === 'seconds' && resolvedScoreSheet.rows.length > 0 && (() => {
+                      const allFat = resolvedScoreSheet.rows.every(
+                        (r) => (r.timingMethod || 'FAT') === 'FAT'
+                      );
+                      const allHand = resolvedScoreSheet.rows.every(
+                        (r) => r.timingMethod === 'hand'
+                      );
+                      return (
+                        <div className="col-span-2 sm:col-span-1 inline-flex items-center rounded-xl border border-slate-700 bg-slate-950/60 p-0.5 text-[11px] font-bold">
+                          <span className={`px-2 ${mutedTextCls}`}>All Timing:</span>
+                          <button
+                            type="button"
+                            onClick={() => handleSetAllTimingForSheet(resolvedScoreSheet, 'FAT')}
+                            className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${
+                              allFat
+                                ? 'bg-amber-400 text-slate-950 font-black'
+                                : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            FAT
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSetAllTimingForSheet(resolvedScoreSheet, 'hand')}
+                            className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${
+                              allHand
+                                ? 'bg-sky-400 text-slate-950 font-black'
+                                : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            Hand
+                          </button>
+                        </div>
+                      );
+                    })()}
                     <button
                       type="button"
                       onClick={() => {
