@@ -206,6 +206,7 @@ header *::-webkit-scrollbar {
   }
 
   .trial-result-page header {
+    display: flex !important;
     page-break-after: avoid !important;
     break-after: avoid !important;
   }

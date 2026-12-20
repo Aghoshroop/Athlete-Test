@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AgeDivision,
   AthleteProfile,
@@ -4443,7 +4444,12 @@ export function EventTrialsWorkspace({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setResultsReportMode('u14-triathlon')}
+                    onClick={() => {
+                      setResultsReportMode('u14-triathlon');
+                      if (resultsDivisionFilter !== 'all' && resultsDivisionFilter !== 'u14') {
+                        setResultsDivisionFilter('all');
+                      }
+                    }}
                     className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${
                       resultsReportMode === 'u14-triathlon'
                         ? 'bg-indigo-400 text-slate-950 font-black'
@@ -4740,9 +4746,11 @@ export function EventTrialsWorkspace({
         </div>
       )}
 
-      {/* Printable Multi-Event Athlete Summary Modal */}
-      {isSummaryPrintOpen && (
-        <div className="printable-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-1 sm:p-4 overflow-y-auto w-full max-w-full">
+      {/* Printable Multi-Event Athlete Summary / U14 Triathlon Modal (portaled to body so print CSS never hides it inside <main>) */}
+      {isSummaryPrintOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="printable-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-1 sm:p-4 overflow-y-auto w-full max-w-full">
           <div className="printable-modal-card bg-slate-100 rounded-xl sm:rounded-2xl shadow-2xl max-w-6xl w-full border border-slate-300 overflow-hidden my-1 sm:my-4 max-h-[96vh] sm:max-h-[92vh] flex flex-col">
             <div className="bg-slate-900 text-white px-4 sm:px-6 py-3 flex items-center justify-between gap-2 no-print shrink-0 border-b border-slate-800">
               <div className="min-w-0">
@@ -4818,8 +4826,9 @@ export function EventTrialsWorkspace({
               )}
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
       {/* Tap-to-Order (1, 2, 3...) Reorder Athletes Modal */}
       {isReorderModalOpen && resolvedScoreSheet && (
