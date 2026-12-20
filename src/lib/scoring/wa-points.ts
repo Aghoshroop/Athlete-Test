@@ -43,21 +43,22 @@ export const WA_OUTDOOR_TABLES: Record<'male' | 'female', Record<string, WAPoint
     'hammer_throw': { a: 13.044, b: 7.0, c: 1.05, isField: true, unit: 'meters' },
     'javelin_throw': { a: 10.14, b: 7.0, c: 1.08, isField: true, unit: 'meters' },
     '50m': { a: 100.0, b: 9.5, c: 1.81, isField: false, unit: 'seconds' },
-    '60m': { a: 44.0, b: 10.5, c: 1.81, isField: false, unit: 'seconds' },
+    '60m': { a: 59.38225, b: 11.48, c: 1.8, isField: false, unit: 'seconds' },
     '150m_trial': { a: 10.5, b: 27.5, c: 1.81, isField: false, unit: 'seconds' },
     '300m': { a: 2.75, b: 60.0, c: 1.81, isField: false, unit: 'seconds' },
     '300m_trial': { a: 2.75, b: 60.0, c: 1.81, isField: false, unit: 'seconds' },
     '500m_trial': { a: 0.92, b: 112.0, c: 1.82, isField: false, unit: 'seconds' },
     '60m_hurdles': { a: 22.5, b: 14.2, c: 1.88, isField: false, unit: 'seconds' },
-    '80m_hurdles': { a: 12.8, b: 18.8, c: 1.89, isField: false, unit: 'seconds' },
+    '80m_hurdles': { a: 5.3398, b: 25.04, c: 1.94, isField: false, unit: 'seconds' },
     '300m_hurdles': { a: 2.65, b: 66.0, c: 1.83, isField: false, unit: 'seconds' },
-    '600m_trial': { a: 0.35, b: 170.0, c: 1.78, isField: false, unit: 'seconds' },
-    '1000m_trial': { a: 0.088, b: 290.0, c: 1.84, isField: false, unit: 'seconds' },
+    '600m_trial': { a: 0.40357, b: 130.59, c: 1.98, isField: false, unit: 'seconds' },
+    '1000m_trial': { a: 0.09158, b: 305.5, c: 1.84, isField: false, unit: 'seconds' },
     '2000m_trial': { a: 0.021, b: 640.0, c: 1.85, isField: false, unit: 'seconds' },
     '2000m_steeplechase': { a: 0.019, b: 680.0, c: 1.86, isField: false, unit: 'seconds' },
     '1_mile': { a: 0.032, b: 520.0, c: 1.85, isField: false, unit: 'seconds' },
     '3000m': { a: 0.0075, b: 1020.0, c: 1.86, isField: false, unit: 'seconds' },
-    'long_jump_5m': { a: 1.18, b: 110.0, c: 1.15, isField: true, unit: 'centimeters' },
+    'long_jump_5m': { a: 0.24699, b: 70.0, c: 1.4, isField: true, unit: 'centimeters' },
+    'back_throw_1kg': { a: 51.20582, b: 1.45, c: 1.05, isField: true, unit: 'meters' },
     'javelin_5m': { a: 14.2, b: 5.0, c: 1.06, isField: true, unit: 'meters' },
     'javelin_10m': { a: 12.1, b: 6.0, c: 1.07, isField: true, unit: 'meters' },
     'kids_javelin_5m': { a: 21.5, b: 4.0, c: 1.05, isField: true, unit: 'meters' },
@@ -91,21 +92,22 @@ export const WA_OUTDOOR_TABLES: Record<'male' | 'female', Record<string, WAPoint
     'hammer_throw': { a: 13.2, b: 5.0, c: 1.05, isField: true, unit: 'meters' },
     'javelin_throw': { a: 15.9803, b: 3.8, c: 1.04, isField: true, unit: 'meters' },
     '50m': { a: 76.0, b: 10.5, c: 1.81, isField: false, unit: 'seconds' },
-    '60m': { a: 33.0, b: 12.0, c: 1.81, isField: false, unit: 'seconds' },
+    '60m': { a: 44.98275, b: 13.02, c: 1.82, isField: false, unit: 'seconds' },
     '150m_trial': { a: 8.6, b: 31.5, c: 1.81, isField: false, unit: 'seconds' },
     '300m': { a: 2.35, b: 68.0, c: 1.81, isField: false, unit: 'seconds' },
     '300m_trial': { a: 2.35, b: 68.0, c: 1.81, isField: false, unit: 'seconds' },
     '500m_trial': { a: 0.78, b: 128.0, c: 1.82, isField: false, unit: 'seconds' },
     '60m_hurdles': { a: 21.0, b: 14.5, c: 1.85, isField: false, unit: 'seconds' },
-    '80m_hurdles': { a: 13.5, b: 20.5, c: 1.85, isField: false, unit: 'seconds' },
+    '80m_hurdles': { a: 5.33995, b: 25.84, c: 1.94, isField: false, unit: 'seconds' },
     '300m_hurdles': { a: 2.15, b: 76.0, c: 1.83, isField: false, unit: 'seconds' },
-    '600m_trial': { a: 0.35, b: 185.0, c: 1.78, isField: false, unit: 'seconds' },
-    '1000m_trial': { a: 0.074, b: 330.0, c: 1.84, isField: false, unit: 'seconds' },
+    '600m_trial': { a: 0.14776, b: 182.45, c: 1.96, isField: false, unit: 'seconds' },
+    '1000m_trial': { a: 0.0635, b: 365.0, c: 1.87, isField: false, unit: 'seconds' },
     '2000m_trial': { a: 0.018, b: 730.0, c: 1.85, isField: false, unit: 'seconds' },
     '2000m_steeplechase': { a: 0.016, b: 780.0, c: 1.86, isField: false, unit: 'seconds' },
     '1_mile': { a: 0.028, b: 600.0, c: 1.85, isField: false, unit: 'seconds' },
     '3000m': { a: 0.0062, b: 1200.0, c: 1.86, isField: false, unit: 'seconds' },
-    'long_jump_5m': { a: 1.25, b: 100.0, c: 1.15, isField: true, unit: 'centimeters' },
+    'long_jump_5m': { a: 0.32479, b: 60.0, c: 1.41, isField: true, unit: 'centimeters' },
+    'back_throw_1kg': { a: 55.76912, b: 1.45, c: 1.05, isField: true, unit: 'meters' },
     'javelin_5m': { a: 19.5, b: 3.5, c: 1.04, isField: true, unit: 'meters' },
     'javelin_10m': { a: 17.2, b: 3.8, c: 1.04, isField: true, unit: 'meters' },
     'kids_javelin_5m': { a: 23.0, b: 3.5, c: 1.05, isField: true, unit: 'meters' },
@@ -119,6 +121,12 @@ export const WA_OUTDOOR_TABLES: Record<'male' | 'female', Record<string, WAPoint
     '20km_race_walk': { a: 0.00018, b: 9400.0, c: 1.90, isField: false, unit: 'seconds' },
     '35km_race_walk': { a: 0.00006, b: 17000.0, c: 1.91, isField: false, unit: 'seconds' },
   },
+};
+
+// Official AFI 2023 U14 Scissor High Jump coefficients (Triathlon A)
+const U14_SCISSOR_HIGH_JUMP_COEFFS: Record<'male' | 'female', WAPointCoefficients> = {
+  male: { a: 1.19915, b: 75.0, c: 1.42, isField: true, unit: 'centimeters' },
+  female: { a: 2.24205, b: 75.0, c: 1.35, isField: true, unit: 'centimeters' },
 };
 
 export type TimingMethod = 'FAT' | 'hand' | 'transponder';
@@ -340,7 +348,13 @@ export function calculateWorldAthleticsPoints(
   const competitionCategory: CompetitionGroupCategory | undefined =
     sexOrCategory === 'male' || sexOrCategory === 'female' ? undefined : sexOrCategory;
   const normEventCode = eventCode.toLowerCase().replace(/\s+/g, '_').replace(/-/g, '_');
-  const coeffs = WA_OUTDOOR_TABLES[sex]?.[normEventCode];
+  const isU14 = competitionCategory
+    ? COMPETITION_GROUPS_INFO[competitionCategory]?.division === 'u14'
+    : false;
+  const coeffs =
+    isU14 && normEventCode === 'high_jump'
+      ? U14_SCISSOR_HIGH_JUMP_COEFFS[sex]
+      : WA_OUTDOOR_TABLES[sex]?.[normEventCode];
 
   if (!coeffs) {
     return {
@@ -466,18 +480,6 @@ export function evaluateCategoryPerformance(
       effectivePoints = Math.max(0, Math.floor(21.5 * Math.pow(Math.max(0, rawMeasurement - 4), 1.05)));
       tableVersion = 'AFI_NIDJAM_U14_KIDS_JAVELIN';
       notes = `Kids Javelin (~300g, 5m approach) calibrated for ${meta.label}.`;
-      categoryPercentile = interpolateCategoryPercentile(effectivePoints, category);
-    } else if (normEventCode === 'back_throw_1kg') {
-      effectivePoints = Math.max(0, Math.floor(42.0 * Math.pow(Math.max(0, rawMeasurement - 2), 1.1)));
-      tableVersion = 'AFI_NIDJAM_U14_BACK_THROW';
-      notes = `1kg Shot Put Back Throw calibrated for ${meta.label} Triathlon Group B.`;
-      categoryPercentile = interpolateCategoryPercentile(effectivePoints, category);
-    } else if (normEventCode === '600m_trial') {
-      const bSec = isFemale ? 185.0 : 170.0;
-      effectivePoints =
-        rawMeasurement < bSec ? Math.floor(0.35 * Math.pow(bSec - rawMeasurement, 1.78)) : 0;
-      tableVersion = 'AFI_NIDJAM_U14_600M';
-      notes = `600m Run calibrated for ${meta.label} Triathlon Group C.`;
       categoryPercentile = interpolateCategoryPercentile(effectivePoints, category);
     }
   }
