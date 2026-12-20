@@ -537,8 +537,8 @@ export function exportTrialSheetToCsv(sheet: RankedTrialSheet, meet?: TrialMeet)
 
   const headers = [
     'Rank',
-    ...(hasDobColumn ? ['DOB'] : []),
     'Athlete Name',
+    ...(hasDobColumn ? ['DOB'] : []),
     ...(hasClubColumn ? ['Club / Squad'] : []),
     'Age Group',
     'Event',
@@ -558,8 +558,8 @@ export function exportTrialSheetToCsv(sheet: RankedTrialSheet, meet?: TrialMeet)
     const clubVal = resolveDisplayClub(row.athlete.clubOrSquad);
     const base = [
       row.rankDisplay,
-      ...(hasDobColumn ? [row.athlete.dateOfBirth || ''] : []),
       row.athlete.fullName,
+      ...(hasDobColumn ? [row.athlete.dateOfBirth || ''] : []),
       ...(hasClubColumn ? [clubVal] : []),
       sheet.categoryLabel,
       sheet.eventName,
@@ -820,8 +820,8 @@ export function exportAthleteMultiEventSummaryToCsv(
 
   const headers = [
     'Rank',
-    ...(hasDob ? ['DOB'] : []),
     'Athlete Name',
+    ...(hasDob ? ['DOB'] : []),
     ...(hasClub ? ['Club / Squad'] : []),
     ...eventHeaders,
     'Events',
@@ -841,8 +841,8 @@ export function exportAthleteMultiEventSummaryToCsv(
     });
     const base = [
       row.rank,
-      ...(hasDob ? [row.athlete.dateOfBirth || ''] : []),
       row.athlete.fullName,
+      ...(hasDob ? [row.athlete.dateOfBirth || ''] : []),
       ...(hasClub ? [clubVal] : []),
       ...eventCells,
       row.eventsEnteredCount,
@@ -879,8 +879,8 @@ export function exportCombinedStandingsToCsv(
 
   const headers = [
     'Rank',
-    ...(hasDob ? ['DOB'] : []),
     'Athlete Name',
+    ...(hasDob ? ['DOB'] : []),
     ...(hasClub ? ['Club / Squad'] : []),
     'Events & Points Breakdown',
     'Strongest Triathlon / Event',
@@ -911,8 +911,8 @@ export function exportCombinedStandingsToCsv(
 
     const base = [
       row.rank,
-      ...(hasDob ? [row.athlete.dateOfBirth || ''] : []),
       row.athlete.fullName,
+      ...(hasDob ? [row.athlete.dateOfBirth || ''] : []),
       ...(hasClub ? [clubVal] : []),
       breakdown,
       strengthLabel,

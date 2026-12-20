@@ -128,14 +128,14 @@ export function TrialAthleteSummaryCard({
                 <th className="py-2.5 px-2 font-black uppercase tracking-wider w-12 text-center">
                   Rank
                 </th>
+                <th className="py-2.5 px-3 font-black uppercase tracking-wider min-w-[140px]">
+                  Athlete Name
+                </th>
                 {showDob && (
                   <th className="py-2.5 px-2 font-black uppercase tracking-wider whitespace-nowrap">
                     DOB
                   </th>
                 )}
-                <th className="py-2.5 px-3 font-black uppercase tracking-wider min-w-[140px]">
-                  Athlete Name
-                </th>
                 {showClub && (
                   <th className="py-2.5 px-2.5 font-black uppercase tracking-wider">
                     Club / Squad
@@ -183,11 +183,6 @@ export function TrialAthleteSummaryCard({
                         {row.rank}
                       </span>
                     </td>
-                    {showDob && (
-                      <td className="py-2.5 px-2 font-mono font-bold text-slate-700 tabular-nums whitespace-nowrap">
-                        {row.athlete.dateOfBirth || '—'}
-                      </td>
-                    )}
                     <td className="py-2.5 px-3 font-extrabold text-slate-950 text-[13px]">
                       <div>{row.athlete.fullName}</div>
                       {row.u16Pentathlon ? (
@@ -212,6 +207,11 @@ export function TrialAthleteSummaryCard({
                         </div>
                       ) : null}
                     </td>
+                    {showDob && (
+                      <td className="py-2.5 px-2 font-mono font-bold text-slate-700 tabular-nums whitespace-nowrap">
+                        {row.athlete.dateOfBirth || '—'}
+                      </td>
+                    )}
                     {showClub && (
                       <td className="py-2.5 px-2.5 text-slate-700 font-medium">
                         {cleanClub || '—'}

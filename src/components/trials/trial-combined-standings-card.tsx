@@ -128,14 +128,14 @@ export function TrialCombinedStandingsCard({
                 <th className="py-2.5 px-2.5 font-black uppercase tracking-wider w-14 text-center">
                   Rank
                 </th>
+                <th className="py-2.5 px-3 font-black uppercase tracking-wider min-w-[145px]">
+                  Athlete Name
+                </th>
                 {showDob && (
                   <th className="py-2.5 px-2.5 font-black uppercase tracking-wider whitespace-nowrap">
                     DOB
                   </th>
                 )}
-                <th className="py-2.5 px-3 font-black uppercase tracking-wider min-w-[145px]">
-                  Athlete Name
-                </th>
                 <th className="py-2.5 px-3 font-black uppercase tracking-wider">
                   Events &amp; Performance Breakdown
                 </th>
@@ -177,11 +177,6 @@ export function TrialCombinedStandingsCard({
                         {row.rank}
                       </span>
                     </td>
-                    {showDob && (
-                      <td className="py-2.5 px-2.5 font-mono font-bold text-slate-700 tabular-nums whitespace-nowrap align-top">
-                        {row.athlete.dateOfBirth || '—'}
-                      </td>
-                    )}
                     <td className="py-2.5 px-3 align-top">
                       <div className="font-extrabold text-slate-950 text-[13px]">
                         {row.athlete.fullName}
@@ -226,6 +221,11 @@ export function TrialCombinedStandingsCard({
                         </div>
                       ) : null}
                     </td>
+                    {showDob && (
+                      <td className="py-2.5 px-2.5 font-mono font-bold text-slate-700 tabular-nums whitespace-nowrap align-top">
+                        {row.athlete.dateOfBirth || '—'}
+                      </td>
+                    )}
                     <td className="py-2 px-3 align-top">
                       <div className="flex flex-wrap gap-1.5">
                         {athleteEvents.map(({ evt, cell }) => {

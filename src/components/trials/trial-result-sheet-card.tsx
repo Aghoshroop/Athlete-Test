@@ -265,14 +265,14 @@ export function TrialResultSheetCard({
                 <th className="py-2.5 px-2.5 font-black uppercase tracking-wider w-14 text-center">
                   Rank
                 </th>
+                <th className="py-2.5 px-3 font-black uppercase tracking-wider">
+                  Athlete Name
+                </th>
                 {showDob && (
                   <th className="py-2.5 px-2.5 font-black uppercase tracking-wider w-24">
                     DOB
                   </th>
                 )}
-                <th className="py-2.5 px-3 font-black uppercase tracking-wider">
-                  Athlete Name
-                </th>
                 {showClub && (
                   <th className="py-2.5 px-3 font-black uppercase tracking-wider">
                     Club / Squad
@@ -335,14 +335,14 @@ export function TrialResultSheetCard({
                         {row.rankDisplay}
                       </span>
                     </td>
+                    <td className="py-2.5 px-3 font-extrabold text-slate-950 text-[13px]">
+                      {row.athlete.fullName}
+                    </td>
                     {showDob && (
                       <td className="py-2.5 px-2.5 font-mono font-bold text-slate-700 tabular-nums whitespace-nowrap">
                         {row.athlete.dateOfBirth || '—'}
                       </td>
                     )}
-                    <td className="py-2.5 px-3 font-extrabold text-slate-950 text-[13px]">
-                      {row.athlete.fullName}
-                    </td>
                     {showClub && (
                       <td className="py-2.5 px-3 text-slate-700 font-medium">
                         {cleanClub || '—'}
