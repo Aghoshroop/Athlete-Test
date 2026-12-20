@@ -654,10 +654,18 @@ export function buildAthleteMultiEventSummaries(
       return a.athlete.fullName.localeCompare(b.athlete.fullName);
     });
 
-    const rows: AthleteMultiEventSummaryRow[] = rowsUnsorted.map((r, idx) => ({
-      rank: idx + 1,
-      ...r,
-    }));
+    let prevPoints: number | null = null;
+    let prevRank = 0;
+    const rows: AthleteMultiEventSummaryRow[] = rowsUnsorted.map((r, idx) => {
+      const rank =
+        prevPoints !== null && r.totalOfficialPoints === prevPoints ? prevRank : idx + 1;
+      prevPoints = r.totalOfficialPoints;
+      prevRank = rank;
+      return {
+        rank,
+        ...r,
+      };
+    });
 
     const meta = COMPETITION_GROUPS_INFO[cat];
     summaries.push({
@@ -731,6 +739,67 @@ export function exportAthleteMultiEventSummaryToCsv(
       ...(hasClub ? [clubVal] : []),
       ...eventCells,
       row.eventsEnteredCount,
+      row.totalOfficialPoints,
+    ];
+    lines.push(base.map(escapeCsvCell).join(','));
+  }
+
+  return lines.join('\r\n');
+}
+
+export function exportCombinedStandingsToCsv(
+  sheet: AthleteMultiEventSummarySheet,
+  meet?: TrialMeet
+): string {
+  const lines: string[] = [];
+  lines.push(
+    [
+      escapeCsvCell(meet?.name || 'Event Selection Trials'),
+      escapeCsvCell(meet?.venue || ''),
+      escapeCsvCell(meet?.date || ''),
+    ].join(',')
+  );
+  lines.push(
+    [
+      escapeCsvCell(`Age Group: ${sheet.categoryLabel}`),
+      escapeCsvCell('Combined Total Points Standings (All Events)'),
+    ].join(',')
+  );
+  lines.push('');
+
+  const hasDob = sheet.rows.some((r) => Boolean(r.athlete.dateOfBirth?.trim()));
+  const hasClub = sheet.rows.some((r) => Boolean(resolveDisplayClub(r.athlete.clubOrSquad)));
+
+  const headers = [
+    'Rank',
+    ...(hasDob ? ['DOB'] : []),
+    'Athlete Name',
+    ...(hasClub ? ['Club / Squad'] : []),
+    'Events & Points Breakdown',
+    'Events Scored',
+    'Total Combined Points',
+  ];
+  lines.push(headers.map(escapeCsvCell).join(','));
+
+  for (const row of sheet.rows) {
+    const clubVal = resolveDisplayClub(row.athlete.clubOrSquad);
+    const breakdown = sheet.events
+      .map((e) => {
+        const cell = row.cellsByEventId[e.eventId];
+        if (!cell) return null;
+        const ptsPart = cell.waPoints !== undefined && cell.waPoints > 0 ? `${cell.waPoints} pts` : cell.status;
+        return `${e.eventName}: ${cell.bestMarkFormatted} (${ptsPart})`;
+      })
+      .filter(Boolean)
+      .join(' | ');
+
+    const base = [
+      row.rank,
+      ...(hasDob ? [row.athlete.dateOfBirth || ''] : []),
+      row.athlete.fullName,
+      ...(hasClub ? [clubVal] : []),
+      breakdown,
+      `${row.eventsScoredCount}/${row.eventsEnteredCount}`,
       row.totalOfficialPoints,
     ];
     lines.push(base.map(escapeCsvCell).join(','));

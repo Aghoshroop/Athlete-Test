@@ -29,6 +29,7 @@ import {
   deriveBestFromEntry,
   exportAllTrialSheetsToCsv,
   exportAthleteMultiEventSummaryToCsv,
+  exportCombinedStandingsToCsv,
   exportTrialSheetToCsv,
   formatTrialMark,
   getTrialEventDisplayName,
@@ -41,6 +42,7 @@ import {
 import { evaluateCategoryPerformance, TimingMethod } from '@/lib/scoring/wa-points';
 import { TrialResultSheetCard } from './trial-result-sheet-card';
 import { TrialAthleteSummaryCard } from './trial-athlete-summary-card';
+import { TrialCombinedStandingsCard } from './trial-combined-standings-card';
 import {
   ArrowUpDown,
   Award,
@@ -65,6 +67,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  Trophy,
   Upload,
   UserPlus,
   Users,
@@ -635,7 +638,9 @@ export function EventTrialsWorkspace({
   >({});
 
   // --- Result View State ---
-  const [resultsReportMode, setResultsReportMode] = useState<'events' | 'athlete-summary'>('events');
+  const [resultsReportMode, setResultsReportMode] = useState<
+    'events' | 'athlete-summary' | 'combined-standings'
+  >('events');
   const [isSummaryPrintOpen, setIsSummaryPrintOpen] = useState(false);
   const [resultsSectionFilter, setResultsSectionFilter] = useState<'all' | 'male' | 'female'>('all');
   const [resultsDivisionFilter, setResultsDivisionFilter] = useState<AgeDivision | 'all'>('all');
@@ -1512,6 +1517,14 @@ export function EventTrialsWorkspace({
   const handleExportSummaryCsv = (sheet: AthleteMultiEventSummarySheet) => {
     const csv = exportAthleteMultiEventSummaryToCsv(sheet, activeMeet);
     const slug = `${sheet.categoryShortLabel}-multi-event-points`
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-');
+    downloadCsv(`${slug}.csv`, csv);
+  };
+
+  const handleExportCombinedStandingsCsv = (sheet: AthleteMultiEventSummarySheet) => {
+    const csv = exportCombinedStandingsToCsv(sheet, activeMeet);
+    const slug = `${sheet.categoryShortLabel}-combined-points-standings`
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-');
     downloadCsv(`${slug}.csv`, csv);
@@ -3925,17 +3938,21 @@ export function EventTrialsWorkspace({
                   <FileSpreadsheet className="w-4 h-4 text-amber-400" />
                   {resultsReportMode === 'events'
                     ? 'Official Group-Wise Ranked Result Pages (1 Page = 1 Event + 1 Age Group)'
-                    : 'Athlete Multi-Event Performance & Official Points Report'}
+                    : resultsReportMode === 'athlete-summary'
+                      ? 'Athlete Multi-Event Performance & Official Points Report'
+                      : 'Combined Total Points Standings (All Events Per Age Group)'}
                 </h3>
                 <p className={`text-[11px] ${mutedTextCls}`}>
                   {resultsReportMode === 'events'
                     ? 'Every sheet contains ONLY athletes in that Age Group who registered for that exact event, automatically sorted Rank #1 to Last Performer.'
-                    : 'Side-by-side view of each athlete’s performances across all their events with official WA / AFI points and total points.'}
+                    : resultsReportMode === 'athlete-summary'
+                      ? 'Side-by-side matrix of each athlete’s performances across all their events with official WA / AFI points and total points.'
+                      : 'Official A4 report showing each athlete’s name, all contested events & points, and combined total points ranked #1 to last.'}
                 </p>
               </div>
 
               <div className="grid grid-cols-2 sm:flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                <div className="col-span-2 inline-flex rounded-xl border border-slate-700 bg-slate-950/60 p-0.5 text-xs font-bold">
+                <div className="col-span-2 inline-flex flex-wrap rounded-xl border border-slate-700 bg-slate-950/60 p-0.5 text-xs font-bold">
                   <button
                     type="button"
                     onClick={() => setResultsReportMode('events')}
@@ -3958,6 +3975,18 @@ export function EventTrialsWorkspace({
                   >
                     <Award className="w-3.5 h-3.5" />
                     Athlete Points Matrix
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setResultsReportMode('combined-standings')}
+                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                      resultsReportMode === 'combined-standings'
+                        ? 'bg-sky-400 text-slate-950 font-black'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Trophy className="w-3.5 h-3.5" />
+                    Combined Points
                   </button>
                 </div>
 
@@ -4123,7 +4152,32 @@ export function EventTrialsWorkspace({
             )}
           </div>
 
-          {resultsReportMode === 'athlete-summary' ? (
+          {resultsReportMode === 'combined-standings' ? (
+            filteredSummarySheets.length === 0 ? (
+              <div className={`rounded-2xl p-10 text-center space-y-2 ${cardCls}`}>
+                <Trophy className="w-8 h-8 mx-auto text-sky-400 opacity-80" />
+                <h4 className="font-black text-base">No Combined Points Standings Yet</h4>
+                <p className={`text-xs max-w-md mx-auto ${mutedTextCls}`}>
+                  Assign trial events to athletes and record their marks to generate the ranked combined total points report for each age group.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {filteredSummarySheets.map((sheet, idx) => (
+                  <TrialCombinedStandingsCard
+                    key={`comb-${sheet.sheetKey}`}
+                    sheet={sheet}
+                    meet={activeMeet}
+                    clubName={clubName}
+                    pageNumber={idx + 1}
+                    totalPages={filteredSummarySheets.length}
+                    onExportCsv={handleExportCombinedStandingsCsv}
+                    onPrintStandings={() => setIsSummaryPrintOpen(true)}
+                  />
+                ))}
+              </div>
+            )
+          ) : resultsReportMode === 'athlete-summary' ? (
             filteredSummarySheets.length === 0 ? (
               <div className={`rounded-2xl p-10 text-center space-y-2 ${cardCls}`}>
                 <Award className="w-8 h-8 mx-auto text-emerald-400 opacity-80" />
@@ -4201,7 +4255,9 @@ export function EventTrialsWorkspace({
             <div className="bg-slate-900 text-white px-4 sm:px-6 py-3 flex items-center justify-between gap-2 no-print shrink-0 border-b border-slate-800">
               <div className="min-w-0">
                 <h3 className="font-bold text-xs sm:text-sm text-white truncate">
-                  Multi-Event Athlete Points Summary — Print Preview
+                  {resultsReportMode === 'combined-standings'
+                    ? 'Combined Total Points Standings — Print Preview'
+                    : 'Multi-Event Athlete Points Summary — Print Preview'}
                 </h3>
                 <p className="text-[11px] text-slate-400 truncate">
                   {activeMeet.name} • {filteredSummarySheets.length} Page(s)
@@ -4227,17 +4283,29 @@ export function EventTrialsWorkspace({
               </div>
             </div>
             <div className="printable-scroll-body overflow-y-auto p-3 sm:p-6 space-y-6 print:space-y-0 bg-slate-200/90 print:bg-white">
-              {filteredSummarySheets.map((sheet, idx) => (
-                <TrialAthleteSummaryCard
-                  key={sheet.sheetKey}
-                  sheet={sheet}
-                  meet={activeMeet}
-                  clubName={clubName}
-                  pageNumber={idx + 1}
-                  totalPages={filteredSummarySheets.length}
-                  forPrint
-                />
-              ))}
+              {filteredSummarySheets.map((sheet, idx) =>
+                resultsReportMode === 'combined-standings' ? (
+                  <TrialCombinedStandingsCard
+                    key={`print-comb-${sheet.sheetKey}`}
+                    sheet={sheet}
+                    meet={activeMeet}
+                    clubName={clubName}
+                    pageNumber={idx + 1}
+                    totalPages={filteredSummarySheets.length}
+                    forPrint
+                  />
+                ) : (
+                  <TrialAthleteSummaryCard
+                    key={sheet.sheetKey}
+                    sheet={sheet}
+                    meet={activeMeet}
+                    clubName={clubName}
+                    pageNumber={idx + 1}
+                    totalPages={filteredSummarySheets.length}
+                    forPrint
+                  />
+                )
+              )}
             </div>
           </div>
         </div>
