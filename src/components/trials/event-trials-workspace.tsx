@@ -609,10 +609,10 @@ export function EventTrialsWorkspace({
   // --- Score Entry State ---
   const [selectedSheetKey, setSelectedSheetKey] = useState<string>('');
   const [scoreSearchQuery, setScoreSearchQuery] = useState('');
-  const [sheetEntryOrder, setSheetEntryOrder] = useState<Record<string, string[]>>(() => {
+  const [groupEntryOrder, setGroupEntryOrder] = useState<Record<string, string[]>>(() => {
     if (typeof window === 'undefined') return {};
     try {
-      const raw = localStorage.getItem('athletics_trial_sheet_order');
+      const raw = localStorage.getItem('athletics_trial_group_order');
       return raw ? JSON.parse(raw) : {};
     } catch {
       return {};
@@ -1235,9 +1235,37 @@ export function EventTrialsWorkspace({
     return activeScoreSheets[0] || allRankedSheets[0];
   }, [allRankedSheets, activeScoreSheets, selectedSheetKey]);
 
+  const activeGroupAthletesOrdered = useMemo(() => {
+    if (!resolvedScoreSheet) return [];
+    const cat = resolvedScoreSheet.competitionCategory;
+    const groupAthletes = meetAthletes.filter((a) => a.competitionCategory === cat);
+    const defaultSorted = [...groupAthletes].sort((a, b) => {
+      const tDiff = a.createdAt.localeCompare(b.createdAt);
+      return tDiff !== 0 ? tDiff : a.fullName.localeCompare(b.fullName);
+    });
+    const customOrder = groupEntryOrder[cat];
+    if (!customOrder || customOrder.length === 0) return defaultSorted;
+
+    const athMap = new Map(groupAthletes.map((a) => [a.id, a]));
+    const ordered: TrialAthleteEntry[] = [];
+    const seen = new Set<string>();
+    for (const id of customOrder) {
+      const hit = athMap.get(id);
+      if (hit && !seen.has(id)) {
+        ordered.push(hit);
+        seen.add(id);
+      }
+    }
+    for (const a of defaultSorted) {
+      if (!seen.has(a.id)) ordered.push(a);
+    }
+    return ordered;
+  }, [resolvedScoreSheet, meetAthletes, groupEntryOrder]);
+
   const scoreEntryRows = useMemo(() => {
     if (!resolvedScoreSheet) return [];
-    const customOrder = sheetEntryOrder[resolvedScoreSheet.sheetKey];
+    const cat = resolvedScoreSheet.competitionCategory;
+    const customOrder = groupEntryOrder[cat];
     const rowMap = new Map(resolvedScoreSheet.rows.map((r) => [r.athlete.id, r]));
 
     // Default stable order: registration order (createdAt, then fullName) — never jumps on rank change
@@ -1265,14 +1293,14 @@ export function EventTrialsWorkspace({
       }
     }
     return ordered;
-  }, [resolvedScoreSheet, sheetEntryOrder]);
+  }, [resolvedScoreSheet, groupEntryOrder]);
 
-  const updateSheetOrder = (sheetKey: string, nextIds: string[]) => {
-    setSheetEntryOrder((prev) => {
-      const next = { ...prev, [sheetKey]: nextIds };
+  const updateGroupOrder = (category: CompetitionGroupCategory, nextIds: string[]) => {
+    setGroupEntryOrder((prev) => {
+      const next = { ...prev, [category]: nextIds };
       if (typeof window !== 'undefined') {
         try {
-          localStorage.setItem('athletics_trial_sheet_order', JSON.stringify(next));
+          localStorage.setItem('athletics_trial_group_order', JSON.stringify(next));
         } catch {
           // ignore storage quota errors
         }
@@ -1283,26 +1311,31 @@ export function EventTrialsWorkspace({
 
   const handleReorderScoreRow = (fromId: string, toId: string) => {
     if (!resolvedScoreSheet || fromId === toId) return;
-    const ids = scoreEntryRows.map((r) => r.athlete.id);
+    const ids = activeGroupAthletesOrdered.map((a) => a.id);
     const fromIdx = ids.indexOf(fromId);
     const toIdx = ids.indexOf(toId);
     if (fromIdx < 0 || toIdx < 0) return;
     const nextIds = [...ids];
     const [moved] = nextIds.splice(fromIdx, 1);
     nextIds.splice(toIdx, 0, moved);
-    updateSheetOrder(resolvedScoreSheet.sheetKey, nextIds);
+    updateGroupOrder(resolvedScoreSheet.competitionCategory, nextIds);
   };
 
   const handleMoveScoreRowStep = (athId: string, direction: -1 | 1) => {
     if (!resolvedScoreSheet) return;
-    const ids = scoreEntryRows.map((r) => r.athlete.id);
-    const idx = ids.indexOf(athId);
-    const targetIdx = idx + direction;
-    if (idx < 0 || targetIdx < 0 || targetIdx >= ids.length) return;
-    const nextIds = [...ids];
-    const [moved] = nextIds.splice(idx, 1);
-    nextIds.splice(targetIdx, 0, moved);
-    updateSheetOrder(resolvedScoreSheet.sheetKey, nextIds);
+    const sheetIds = scoreEntryRows.map((r) => r.athlete.id);
+    const sheetIdx = sheetIds.indexOf(athId);
+    const targetSheetIdx = sheetIdx + direction;
+    if (sheetIdx < 0 || targetSheetIdx < 0 || targetSheetIdx >= sheetIds.length) return;
+    const swapTargetId = sheetIds[targetSheetIdx];
+    const groupIds = activeGroupAthletesOrdered.map((a) => a.id);
+    const fromIdx = groupIds.indexOf(athId);
+    const toIdx = groupIds.indexOf(swapTargetId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const nextIds = [...groupIds];
+    const [moved] = nextIds.splice(fromIdx, 1);
+    nextIds.splice(toIdx, 0, moved);
+    updateGroupOrder(resolvedScoreSheet.competitionCategory, nextIds);
   };
 
   const jumpToScoreSheet = (category: CompetitionGroupCategory, eventId: string) => {
@@ -3251,7 +3284,7 @@ export function EventTrialsWorkspace({
                         </>
                       );
                     })()}
-                    {scoreEntryRows.length > 1 && (
+                    {activeGroupAthletesOrdered.length > 1 && (
                       <button
                         type="button"
                         onClick={() => {
@@ -3261,7 +3294,7 @@ export function EventTrialsWorkspace({
                         className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl border border-amber-400/50 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-xs font-black cursor-pointer active:scale-95"
                       >
                         <ListOrdered className="w-3.5 h-3.5" />
-                        Reorder (1, 2, 3)
+                        Reorder {resolvedScoreSheet.categoryShortLabel} (1, 2, 3)
                       </button>
                     )}
                     <button
@@ -4224,11 +4257,12 @@ export function EventTrialsWorkspace({
               <div>
                 <h3 className="text-sm sm:text-base font-black flex items-center gap-2">
                   <ListOrdered className="w-4 h-4 text-amber-400" />
-                  Tap Athletes to Set Order (1, 2, 3...)
+                  Reorder {resolvedScoreSheet.categoryLabel} (All Events)
                 </h3>
                 <p className={`text-[11px] ${mutedTextCls}`}>
-                  Tap #1 first, then #2, then #3... ({reorderPickedIds.length} of{' '}
-                  {scoreEntryRows.length} numbered)
+                  Tap #1 first, then #2, #3... Applies to ALL events in{' '}
+                  {resolvedScoreSheet.categoryLabel} ({reorderPickedIds.length} of{' '}
+                  {activeGroupAthletesOrdered.length} numbered)
                 </p>
               </div>
               <button
@@ -4242,18 +4276,18 @@ export function EventTrialsWorkspace({
             </div>
 
             <div className="p-4 space-y-2 max-h-[60vh] overflow-y-auto">
-              {scoreEntryRows.map((row) => {
-                const pickedIndex = reorderPickedIds.indexOf(row.athlete.id);
+              {activeGroupAthletesOrdered.map((ath) => {
+                const pickedIndex = reorderPickedIds.indexOf(ath.id);
                 const isPicked = pickedIndex >= 0;
                 return (
                   <button
-                    key={`reorder-pick-${row.athlete.id}`}
+                    key={`reorder-pick-${ath.id}`}
                     type="button"
                     onClick={() =>
                       setReorderPickedIds((prev) =>
-                        prev.includes(row.athlete.id)
-                          ? prev.filter((id) => id !== row.athlete.id)
-                          : [...prev, row.athlete.id]
+                        prev.includes(ath.id)
+                          ? prev.filter((id) => id !== ath.id)
+                          : [...prev, ath.id]
                       )
                     }
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-3 transition-all cursor-pointer active:scale-[0.99] ${
@@ -4265,14 +4299,14 @@ export function EventTrialsWorkspace({
                     }`}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="font-bold text-sm truncate">{row.athlete.fullName}</div>
-                      {(row.athlete.dateOfBirth || resolveDisplayClub(row.athlete.clubOrSquad)) && (
+                      <div className="font-bold text-sm truncate">{ath.fullName}</div>
+                      {(ath.dateOfBirth || resolveDisplayClub(ath.clubOrSquad)) && (
                         <div className={`text-[11px] truncate ${mutedTextCls}`}>
-                          {row.athlete.dateOfBirth ? `DOB: ${row.athlete.dateOfBirth}` : ''}
-                          {row.athlete.dateOfBirth && resolveDisplayClub(row.athlete.clubOrSquad)
+                          {ath.dateOfBirth ? `DOB: ${ath.dateOfBirth}` : ''}
+                          {ath.dateOfBirth && resolveDisplayClub(ath.clubOrSquad)
                             ? ' • '
                             : ''}
-                          {resolveDisplayClub(row.athlete.clubOrSquad)}
+                          {resolveDisplayClub(ath.clubOrSquad)}
                         </div>
                       )}
                     </div>
@@ -4314,10 +4348,10 @@ export function EventTrialsWorkspace({
                   disabled={reorderPickedIds.length === 0}
                   onClick={() => {
                     const pickedSet = new Set(reorderPickedIds);
-                    const remaining = scoreEntryRows
-                      .map((r) => r.athlete.id)
+                    const remaining = activeGroupAthletesOrdered
+                      .map((a) => a.id)
                       .filter((id) => !pickedSet.has(id));
-                    updateSheetOrder(resolvedScoreSheet.sheetKey, [
+                    updateGroupOrder(resolvedScoreSheet.competitionCategory, [
                       ...reorderPickedIds,
                       ...remaining,
                     ]);
@@ -4325,7 +4359,7 @@ export function EventTrialsWorkspace({
                   }}
                   className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-40"
                 >
-                  Apply Order
+                  Apply to All Events
                 </button>
               </div>
             </div>
