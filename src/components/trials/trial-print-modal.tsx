@@ -3,8 +3,14 @@
 import React, { useMemo, useState } from 'react';
 import { AgeDivision } from '@/types/athlete';
 import { RankedTrialSheet, TrialMeet } from '@/types/trials';
-import { exportAllTrialSheetsToCsv, exportTrialSheetToCsv } from '@/lib/scoring/trial-ranking';
+import { db } from '@/lib/storage/local-storage-db';
+import {
+  buildAthleteMultiEventSummaries,
+  exportAllTrialSheetsToCsv,
+  exportTrialSheetToCsv,
+} from '@/lib/scoring/trial-ranking';
 import { TrialResultSheetCard } from './trial-result-sheet-card';
+import { TrialCombinedStandingsCard } from './trial-combined-standings-card';
 import { Download, Printer, X } from 'lucide-react';
 
 export interface TrialPrintModalProps {
@@ -31,6 +37,9 @@ export function TrialPrintModal({
     () => initialSheetKey || sheets[0]?.sheetKey || ''
   );
   const [divisionFilter, setDivisionFilter] = useState<AgeDivision | 'all'>('all');
+  const [includeCombinedPages, setIncludeCombinedPages] = useState<boolean>(
+    () => !initialSheetKey
+  );
 
   const resolvedSingleKey = useMemo(() => {
     if (selectedSingleKey && sheets.some((s) => s.sheetKey === selectedSingleKey)) {
@@ -57,6 +66,20 @@ export function TrialPrintModal({
       return true;
     });
   }, [divisionFilter, resolvedSingleKey, scope, sheets]);
+
+  const filteredCombinedSheets = useMemo(() => {
+    if (!meet || scope === 'single' || !includeCombinedPages) return [];
+    const meetAthletes = db.getTrialAthletes(meet.id);
+    const allSummaries = buildAthleteMultiEventSummaries(meetAthletes, sheets);
+    return allSummaries.filter((s) => {
+      if (scope === 'male' && s.sex !== 'male') return false;
+      if (scope === 'female' && s.sex !== 'female') return false;
+      if (divisionFilter !== 'all' && s.ageDivision !== divisionFilter) return false;
+      return true;
+    });
+  }, [divisionFilter, includeCombinedPages, meet, scope, sheets]);
+
+  const totalPrintPages = filteredSheets.length + filteredCombinedSheets.length;
 
   if (!isOpen || !meet) return null;
 
@@ -91,8 +114,11 @@ export function TrialPrintModal({
                   Official Print Packet — 1 Page / Event + Age Group
                 </h3>
                 <p className="text-[11px] text-slate-400 truncate">
-                  {meet.name} • {filteredSheets.length} A4 Page
-                  {filteredSheets.length === 1 ? '' : 's'}
+                  {meet.name} • {totalPrintPages} A4 Page
+                  {totalPrintPages === 1 ? '' : 's'}
+                  {filteredCombinedSheets.length > 0
+                    ? ` (incl. ${filteredCombinedSheets.length} Combined Points)`
+                    : ''}
                 </p>
               </div>
             </div>
@@ -167,18 +193,29 @@ export function TrialPrintModal({
                   ))}
                 </select>
               ) : (
-                <select
-                  value={divisionFilter}
-                  onChange={(e) => setDivisionFilter(e.target.value as AgeDivision | 'all')}
-                  className="bg-slate-800 text-white border border-slate-700 rounded-xl px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 text-base sm:text-xs font-semibold w-full sm:w-auto"
-                >
-                  <option value="all">All Age Groups</option>
-                  <option value="senior">Senior (20+)</option>
-                  <option value="u20">Junior U20</option>
-                  <option value="u18">Youth U18</option>
-                  <option value="u16">Sub-Junior U16</option>
-                  <option value="u14">Sub-Junior U14</option>
-                </select>
+                <>
+                  <select
+                    value={divisionFilter}
+                    onChange={(e) => setDivisionFilter(e.target.value as AgeDivision | 'all')}
+                    className="bg-slate-800 text-white border border-slate-700 rounded-xl px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 text-base sm:text-xs font-semibold w-full sm:w-auto"
+                  >
+                    <option value="all">All Age Groups</option>
+                    <option value="senior">Senior (20+)</option>
+                    <option value="u20">Junior U20</option>
+                    <option value="u18">Youth U18</option>
+                    <option value="u16">Sub-Junior U16</option>
+                    <option value="u14">Sub-Junior U14</option>
+                  </select>
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs font-bold text-slate-200 cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={includeCombinedPages}
+                      onChange={(e) => setIncludeCombinedPages(e.target.checked)}
+                      className="rounded accent-amber-400"
+                    />
+                    Include Combined Points Page
+                  </label>
+                </>
               )}
 
               <div className="grid grid-cols-2 sm:flex items-center gap-2 sm:ml-auto">
@@ -206,22 +243,35 @@ export function TrialPrintModal({
 
         {/* Printable A4 Sheet Stack */}
         <div className="printable-scroll-body overflow-y-auto p-3 sm:p-6 space-y-6 print:space-y-0 bg-slate-200/90 print:bg-white">
-          {filteredSheets.length === 0 ? (
+          {totalPrintPages === 0 ? (
             <div className="bg-white rounded-xl p-8 text-center text-slate-600 text-sm font-semibold">
               No sheets match this filter yet.
             </div>
           ) : (
-            filteredSheets.map((sheet, idx) => (
-              <TrialResultSheetCard
-                key={sheet.sheetKey}
-                sheet={sheet}
-                meet={meet}
-                clubName={clubName}
-                pageNumber={idx + 1}
-                totalPages={filteredSheets.length}
-                forPrint
-              />
-            ))
+            <>
+              {filteredSheets.map((sheet, idx) => (
+                <TrialResultSheetCard
+                  key={sheet.sheetKey}
+                  sheet={sheet}
+                  meet={meet}
+                  clubName={clubName}
+                  pageNumber={idx + 1}
+                  totalPages={totalPrintPages}
+                  forPrint
+                />
+              ))}
+              {filteredCombinedSheets.map((summarySheet, idx) => (
+                <TrialCombinedStandingsCard
+                  key={`print-packet-${summarySheet.sheetKey}`}
+                  sheet={summarySheet}
+                  meet={meet}
+                  clubName={clubName}
+                  pageNumber={filteredSheets.length + idx + 1}
+                  totalPages={totalPrintPages}
+                  forPrint
+                />
+              ))}
+            </>
           )}
         </div>
       </div>
