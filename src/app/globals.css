@@ -195,6 +195,16 @@ header *::-webkit-scrollbar {
     background: #ffffff !important;
     border: none !important;
     box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  .trial-result-page .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  .trial-result-page header {
+    page-break-after: avoid !important;
+    break-after: avoid !important;
   }
 
   .page-break:last-child,
@@ -204,8 +214,12 @@ header *::-webkit-scrollbar {
     break-after: auto !important;
   }
 
-  /* Avoid splitting tables, rows, and cards across page breaks */
-  table, tr, td, th, .avoid-break {
+  /* Allow multi-row tables to start right under the heading and only avoid splitting individual rows */
+  thead {
+    display: table-header-group !important;
+  }
+
+  tr, td, th, .avoid-break {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }
