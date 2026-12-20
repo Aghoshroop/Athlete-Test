@@ -462,12 +462,13 @@ function RosterSectionCard({
                       <button
                         type="button"
                         onClick={() => onEditAthlete(ath)}
-                        className={`px-3 min-h-[40px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg border text-xs font-bold cursor-pointer active:scale-95 ${isLight
+                        className={`inline-flex items-center justify-center gap-1 px-3 min-h-[40px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg border text-xs font-bold cursor-pointer active:scale-95 ${isLight
                           ? 'border-slate-300 bg-white hover:border-amber-500 text-slate-800'
                           : 'border-slate-700 hover:border-amber-400 text-slate-200'
                           }`}
                       >
-                        Edit Events
+                        <Edit3 className="w-3.5 h-3.5" />
+                        Edit
                       </button>
                       <button
                         type="button"
@@ -626,6 +627,8 @@ export function EventTrialsWorkspace({
   const [isReorderModalOpen, setIsReorderModalOpen] = useState(false);
   const [reorderPickedIds, setReorderPickedIds] = useState<string[]>([]);
   const [scoreInputMode, setScoreInputMode] = useState<'compact' | 'cards'>('compact');
+  const [editingScoreNameId, setEditingScoreNameId] = useState<string | null>(null);
+  const [editingScoreNameValue, setEditingScoreNameValue] = useState('');
   // Draft strings keyed by `${trialAthleteId}::${eventId}` so cursor never jumps while typing
   const [draftMarks, setDraftMarks] = useState<
     Record<
@@ -1347,6 +1350,21 @@ export function EventTrialsWorkspace({
   const jumpToScoreSheet = (category: CompetitionGroupCategory, eventId: string) => {
     setSelectedSheetKey(`${category}__${eventId}`);
     setSubView('score');
+  };
+
+  const handleSaveInlineAthleteName = (ath: TrialAthleteEntry) => {
+    const trimmed = editingScoreNameValue.trim();
+    if (!trimmed) {
+      setEditingScoreNameId(null);
+      return;
+    }
+    db.saveTrialAthlete({
+      ...ath,
+      fullName: trimmed,
+      updatedAt: new Date().toISOString(),
+    });
+    setTrialAthletes(db.getTrialAthletes());
+    setEditingScoreNameId(null);
   };
 
   // Save/update performance entry cleanly
@@ -3672,9 +3690,55 @@ export function EventTrialsWorkspace({
                                 >
                                   {row.rank !== null ? `#${row.rankDisplay}` : row.rankDisplay}
                                 </span>
-                                <span className="font-extrabold text-sm truncate">
-                                  {row.athlete.fullName}
-                                </span>
+                                {editingScoreNameId === row.athlete.id ? (
+                                  <div className="flex items-center gap-1 flex-1 min-w-0">
+                                    <input
+                                      type="text"
+                                      autoFocus
+                                      value={editingScoreNameValue}
+                                      onChange={(e) => setEditingScoreNameValue(e.target.value)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') handleSaveInlineAthleteName(row.athlete);
+                                        if (e.key === 'Escape') setEditingScoreNameId(null);
+                                      }}
+                                      className={`flex-1 min-w-0 px-2 py-0.5 rounded text-xs font-bold ${inputCls}`}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSaveInlineAthleteName(row.athlete)}
+                                      aria-label="Save athlete name"
+                                      className="p-1 rounded bg-emerald-500 text-slate-950 cursor-pointer"
+                                    >
+                                      <Check className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingScoreNameId(null)}
+                                      aria-label="Cancel rename"
+                                      className="p-1 rounded bg-slate-700 text-slate-200 cursor-pointer"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <>
+                                    <span className="font-extrabold text-sm truncate">
+                                      {row.athlete.fullName}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingScoreNameId(row.athlete.id);
+                                        setEditingScoreNameValue(row.athlete.fullName);
+                                      }}
+                                      title="Edit athlete name"
+                                      aria-label={`Edit name for ${row.athlete.fullName}`}
+                                      className={`p-0.5 rounded hover:text-amber-400 cursor-pointer shrink-0 ${mutedTextCls}`}
+                                    >
+                                      <Edit3 className="w-3 h-3" />
+                                    </button>
+                                  </>
+                                )}
                                 {row.athlete.dateOfBirth?.trim() && (
                                   <span className="hidden sm:inline font-mono text-[10px] font-bold text-amber-400 shrink-0">
                                     {row.athlete.dateOfBirth}
@@ -3971,9 +4035,55 @@ export function EventTrialsWorkspace({
                                 DOB: {row.athlete.dateOfBirth}
                               </span>
                             )}
-                            <span className="font-extrabold text-sm sm:text-sm truncate">
-                              {row.athlete.fullName}
-                            </span>
+                            {editingScoreNameId === row.athlete.id ? (
+                              <div className="flex items-center gap-1 min-w-0">
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={editingScoreNameValue}
+                                  onChange={(e) => setEditingScoreNameValue(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') handleSaveInlineAthleteName(row.athlete);
+                                    if (e.key === 'Escape') setEditingScoreNameId(null);
+                                  }}
+                                  className={`px-2 py-0.5 rounded text-xs font-bold ${inputCls}`}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleSaveInlineAthleteName(row.athlete)}
+                                  aria-label="Save athlete name"
+                                  className="p-1 rounded bg-emerald-500 text-slate-950 cursor-pointer"
+                                >
+                                  <Check className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingScoreNameId(null)}
+                                  aria-label="Cancel rename"
+                                  className="p-1 rounded bg-slate-700 text-slate-200 cursor-pointer"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ) : (
+                              <>
+                                <span className="font-extrabold text-sm sm:text-sm truncate">
+                                  {row.athlete.fullName}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingScoreNameId(row.athlete.id);
+                                    setEditingScoreNameValue(row.athlete.fullName);
+                                  }}
+                                  title="Edit athlete name"
+                                  aria-label={`Edit name for ${row.athlete.fullName}`}
+                                  className={`p-0.5 rounded hover:text-amber-400 cursor-pointer shrink-0 ${mutedTextCls}`}
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
                             {resolveDisplayClub(row.athlete.clubOrSquad) && (
                               <span className={`hidden sm:inline text-[11px] truncate ${mutedTextCls}`}>
                                 • {resolveDisplayClub(row.athlete.clubOrSquad)}
