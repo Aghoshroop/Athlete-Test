@@ -16,6 +16,7 @@ import {
   TrialPerformanceEntry,
   TrialPerformanceStatus,
   TriathlonVariantRecommendation,
+  U16PentathlonSummary,
 } from '@/types/trials';
 import { SEED_ATHLETICS_EVENTS } from '@/lib/data/seed-events';
 import {
@@ -708,6 +709,33 @@ export function buildAthleteMultiEventSummaries(
           };
         }
 
+        let u16Pentathlon: U16PentathlonSummary | undefined;
+        if (COMPETITION_GROUPS_INFO[cat].division === 'u16') {
+          const pentaDefs: Array<{ label: string; codes: string[] }> = [
+            { label: '60m', codes: ['60m', '50m', '100m'] },
+            { label: '80mH', codes: ['80m_hurdles', '60m_hurdles', '100m_hurdles', '110m_hurdles'] },
+            { label: 'LJ', codes: ['long_jump_5m', 'long_jump'] },
+            { label: 'SP', codes: ['shot_put'] },
+            { label: '600m', codes: ['600m_trial', '800m'] },
+          ];
+          const legs: U16PentathlonSummary['legs'] = [];
+          let pentaTotal = 0;
+          for (const def of pentaDefs) {
+            const hit = pickBestLeg(def.codes);
+            if (hit) {
+              legs.push({ label: def.label, eventName: hit.eventName, points: hit.points });
+              pentaTotal += hit.points;
+            }
+          }
+          if (legs.length > 0) {
+            u16Pentathlon = {
+              totalPoints: pentaTotal,
+              eventsCount: legs.length,
+              legs,
+            };
+          }
+        }
+
         return {
           athlete: ath,
           cellsByEventId,
@@ -715,6 +743,7 @@ export function buildAthleteMultiEventSummaries(
           eventsScoredCount,
           totalOfficialPoints,
           recommendedTriathlon,
+          u16Pentathlon,
           strongestEvent,
         };
       })
@@ -872,11 +901,13 @@ export function exportCombinedStandingsToCsv(
       .filter(Boolean)
       .join(' | ');
 
-    const strengthLabel = row.recommendedTriathlon
-      ? `${row.recommendedTriathlon.variant} (${row.recommendedTriathlon.thirdEventName}: ${row.recommendedTriathlon.thirdEventPoints} pts | Total: ${row.recommendedTriathlon.triathlonTotalPoints} pts)`
-      : row.strongestEvent
-        ? `${row.strongestEvent.eventName} (${row.strongestEvent.points} pts)`
-        : '';
+    const strengthLabel = row.u16Pentathlon
+      ? `U16 Pentathlon (${row.u16Pentathlon.eventsCount}/5 events: ${row.u16Pentathlon.totalPoints} pts)`
+      : row.recommendedTriathlon
+        ? `${row.recommendedTriathlon.variant} (${row.recommendedTriathlon.thirdEventName}: ${row.recommendedTriathlon.thirdEventPoints} pts | Total: ${row.recommendedTriathlon.triathlonTotalPoints} pts)`
+        : row.strongestEvent
+          ? `${row.strongestEvent.eventName} (${row.strongestEvent.points} pts)`
+          : '';
 
     const base = [
       row.rank,

@@ -191,7 +191,19 @@ export function TrialCombinedStandingsCard({
                           {cleanClub}
                         </div>
                       )}
-                      {row.recommendedTriathlon ? (
+                      {row.u16Pentathlon ? (
+                        <div className="mt-1 space-y-0.5">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-100 border border-purple-300 text-purple-950 text-[10px] font-black">
+                            ★ U16 Pentathlon: {row.u16Pentathlon.totalPoints} pts (
+                            {row.u16Pentathlon.eventsCount}/5 events)
+                          </span>
+                          <div className="text-[10px] font-semibold text-slate-500">
+                            {row.u16Pentathlon.legs
+                              .map((l) => `${l.label}: ${l.points}`)
+                              .join(' • ')}
+                          </div>
+                        </div>
+                      ) : row.recommendedTriathlon ? (
                         <div className="mt-1 space-y-0.5">
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-100 border border-indigo-300 text-indigo-950 text-[10px] font-black">
                             ★ Best Fit: {row.recommendedTriathlon.variant} (

@@ -625,6 +625,7 @@ export function EventTrialsWorkspace({
   const [dragOverAthleteId, setDragOverAthleteId] = useState<string | null>(null);
   const [isReorderModalOpen, setIsReorderModalOpen] = useState(false);
   const [reorderPickedIds, setReorderPickedIds] = useState<string[]>([]);
+  const [scoreInputMode, setScoreInputMode] = useState<'compact' | 'cards'>('compact');
   // Draft strings keyed by `${trialAthleteId}::${eventId}` so cursor never jumps while typing
   const [draftMarks, setDraftMarks] = useState<
     Record<
@@ -3297,6 +3298,30 @@ export function EventTrialsWorkspace({
                         </>
                       );
                     })()}
+                    <div className="inline-flex items-center rounded-xl border border-slate-700 bg-slate-950/60 p-0.5 text-[11px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setScoreInputMode('compact')}
+                        className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${
+                          scoreInputMode === 'compact'
+                            ? 'bg-emerald-500 text-slate-950 font-black'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        Compact
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setScoreInputMode('cards')}
+                        className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${
+                          scoreInputMode === 'cards'
+                            ? 'bg-emerald-500 text-slate-950 font-black'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        Cards
+                      </button>
+                    </div>
                     {activeGroupAthletesOrdered.length > 1 && (
                       <button
                         type="button"
@@ -3601,7 +3626,11 @@ export function EventTrialsWorkspace({
                           setDraggedAthleteId(null);
                           setDragOverAthleteId(null);
                         }}
-                        className={`rounded-2xl sm:rounded-xl border p-3.5 sm:p-3 flex flex-col gap-3 sm:gap-2.5 transition-all ${
+                        className={`rounded-xl border transition-all ${
+                          scoreInputMode === 'compact'
+                            ? 'px-2.5 py-2 flex flex-col gap-1.5'
+                            : 'p-3.5 sm:p-3 flex flex-col gap-3 sm:gap-2.5'
+                        } ${
                           isDropTarget
                             ? 'border-amber-400 ring-2 ring-amber-400/50 scale-[1.01]'
                             : isDragged
@@ -3617,6 +3646,280 @@ export function EventTrialsWorkspace({
                                     : 'bg-slate-950/70 border-slate-800'
                         }`}
                       >
+                        {scoreInputMode === 'compact' ? (
+                          <>
+                            {/* Compact Testing-Zone-Style Header: Full Name + Rank/Pts + Quick Actions */}
+                            <div className="flex items-center justify-between gap-1.5 min-w-0">
+                              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                <span
+                                  title="Drag to reorder"
+                                  className={`hidden sm:inline-flex p-0.5 cursor-grab active:cursor-grabbing ${mutedTextCls} hover:text-amber-400 shrink-0`}
+                                >
+                                  <GripVertical className="w-3.5 h-3.5" />
+                                </span>
+                                <span
+                                  className={`min-w-[1.8rem] text-center px-1.5 py-0.5 rounded text-[11px] font-black shrink-0 ${
+                                    row.rank === 1
+                                      ? 'bg-amber-400 text-slate-950'
+                                      : row.rank === 2
+                                        ? 'bg-slate-300 text-slate-900'
+                                        : row.rank === 3
+                                          ? 'bg-orange-400 text-slate-950'
+                                          : row.rank !== null
+                                            ? 'bg-slate-800 text-slate-100'
+                                            : 'bg-slate-800/60 text-slate-400'
+                                  }`}
+                                >
+                                  {row.rank !== null ? `#${row.rankDisplay}` : row.rankDisplay}
+                                </span>
+                                <span className="font-extrabold text-sm truncate">
+                                  {row.athlete.fullName}
+                                </span>
+                                {row.athlete.dateOfBirth?.trim() && (
+                                  <span className="hidden sm:inline font-mono text-[10px] font-bold text-amber-400 shrink-0">
+                                    {row.athlete.dateOfBirth}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1 shrink-0">
+                                {isFlashed && (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-black text-[10px]">
+                                    ✓
+                                  </span>
+                                )}
+                                {previewEval && previewEval.waPoints > 0 && (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-bold text-[10px] tabular-nums">
+                                    {previewEval.waPoints}p
+                                  </span>
+                                )}
+                                {hasMultipleAttempts && row.status === 'OK' && row.bestMark !== undefined && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 font-mono font-black text-[10px]">
+                                    {row.bestMarkFormatted}
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={!canEditMark}
+                                  onClick={handleAddAttemptForAthlete}
+                                  title="Add extra attempt"
+                                  className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/40 text-sky-300 text-[10px] font-black cursor-pointer disabled:opacity-40"
+                                >
+                                  +Att
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={rowIdx === 0}
+                                  onClick={() => handleMoveScoreRowStep(row.athlete.id, -1)}
+                                  aria-label={`Move ${row.athlete.fullName} up`}
+                                  className="p-0.5 text-slate-400 hover:text-white disabled:opacity-25 cursor-pointer"
+                                >
+                                  <ChevronUp className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={rowIdx === scoreEntryRows.length - 1}
+                                  onClick={() => handleMoveScoreRowStep(row.athlete.id, 1)}
+                                  aria-label={`Move ${row.athlete.fullName} down`}
+                                  className="p-0.5 text-slate-400 hover:text-white disabled:opacity-25 cursor-pointer"
+                                >
+                                  <ChevronDown className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Compact Testing-Zone-Style Entry Bar */}
+                            {hasMultipleAttempts ? (
+                              <div className="space-y-1.5">
+                                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                                  {resolvedAttemptsBase.map((attVal, idx) => {
+                                    const slotDraftStr = draft.attempts?.[idx];
+                                    const slotValStr =
+                                      slotDraftStr !== undefined
+                                        ? slotDraftStr
+                                        : attVal != null
+                                          ? resolvedScoreSheet.unit === 'points'
+                                            ? String(Math.round(attVal))
+                                            : resolvedScoreSheet.unit === 'seconds' && attVal >= 60
+                                              ? formatTrialMark(attVal, 'seconds', 'OK')
+                                              : String(attVal)
+                                          : '';
+                                    return (
+                                      <div key={`c-att-${idx}`} className="relative">
+                                        <div className="flex items-center justify-between text-[9px] font-bold text-slate-400 mb-0.5 px-0.5">
+                                          <span>A{idx + 1}</span>
+                                          {slotCount > 1 && (
+                                            <button
+                                              type="button"
+                                              onClick={() => handleDeleteAttemptAt(idx)}
+                                              aria-label={`Delete Attempt ${idx + 1}`}
+                                              className="text-rose-400 hover:text-rose-300 font-black cursor-pointer"
+                                            >
+                                              &times;
+                                            </button>
+                                          )}
+                                        </div>
+                                        <input
+                                          type="text"
+                                          inputMode="decimal"
+                                          disabled={!canEditMark}
+                                          value={slotValStr}
+                                          onChange={(e) =>
+                                            setDraftMarks((p) => ({
+                                              ...p,
+                                              [draftKey]: {
+                                                ...p[draftKey],
+                                                attempts: {
+                                                  ...(p[draftKey]?.attempts || {}),
+                                                  [idx]: e.target.value,
+                                                },
+                                              },
+                                            }))
+                                          }
+                                          onBlur={(e) => commitAttemptSlot(idx, e.target.value)}
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter') e.currentTarget.blur();
+                                          }}
+                                          placeholder={`A${idx + 1}`}
+                                          className={`w-full px-2 h-9 rounded-lg text-sm font-mono font-bold ${inputCls} disabled:opacity-40`}
+                                        />
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  {resolvedScoreSheet.isWindApplicable && (
+                                    <input
+                                      type="text"
+                                      inputMode="decimal"
+                                      value={displayWindVal}
+                                      onChange={(e) =>
+                                        setDraftMarks((p) => ({
+                                          ...p,
+                                          [draftKey]: { ...p[draftKey], wind: e.target.value },
+                                        }))
+                                      }
+                                      onBlur={(e) => commitWind(e.target.value)}
+                                      placeholder="Wind"
+                                      className={`w-16 px-2 h-9 rounded-lg text-xs font-mono ${inputCls}`}
+                                    />
+                                  )}
+                                  {resolvedScoreSheet.unit === 'seconds' && (
+                                    <select
+                                      value={row.timingMethod || 'FAT'}
+                                      onChange={(e) =>
+                                        commitPerformanceUpdate(resolvedScoreSheet, row, {
+                                          timingMethod: e.target.value as TimingMethod,
+                                        })
+                                      }
+                                      className={`h-9 px-2 rounded-lg text-xs font-bold ${inputCls}`}
+                                    >
+                                      <option value="FAT">FAT</option>
+                                      <option value="hand">Hand</option>
+                                    </select>
+                                  )}
+                                  <select
+                                    value={row.status}
+                                    onChange={(e) =>
+                                      commitPerformanceUpdate(resolvedScoreSheet, row, {
+                                        status: e.target.value as TrialPerformanceStatus,
+                                      })
+                                    }
+                                    className={`h-9 px-2 rounded-lg text-xs font-bold ${inputCls}`}
+                                  >
+                                    <option value="OK">OK</option>
+                                    <option value="DNS">DNS</option>
+                                    <option value="DNF">DNF</option>
+                                    <option value="DQ">DQ</option>
+                                    <option value="NM">NM</option>
+                                  </select>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  disabled={!canEditMark}
+                                  value={displayMarkVal}
+                                  onChange={(e) =>
+                                    setDraftMarks((p) => ({
+                                      ...p,
+                                      [draftKey]: { ...p[draftKey], mark: e.target.value },
+                                    }))
+                                  }
+                                  onBlur={(e) => commitSingleMark(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') e.currentTarget.blur();
+                                  }}
+                                  placeholder={
+                                    resolvedScoreSheet.unit === 'seconds'
+                                      ? '11.12'
+                                      : isField
+                                        ? '6.45'
+                                        : '1450'
+                                  }
+                                  className={`flex-1 min-w-[76px] px-2.5 h-10 rounded-lg text-sm font-mono font-black ${inputCls} disabled:opacity-40`}
+                                />
+                                {resolvedScoreSheet.isWindApplicable && (
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={displayWindVal}
+                                    onChange={(e) =>
+                                      setDraftMarks((p) => ({
+                                        ...p,
+                                        [draftKey]: { ...p[draftKey], wind: e.target.value },
+                                      }))
+                                    }
+                                    onBlur={(e) => commitWind(e.target.value)}
+                                    placeholder="+0.8"
+                                    className={`w-14 px-2 h-10 rounded-lg text-xs font-mono ${inputCls}`}
+                                  />
+                                )}
+                                {resolvedScoreSheet.unit === 'seconds' && (
+                                  <select
+                                    value={row.timingMethod || 'FAT'}
+                                    onChange={(e) =>
+                                      commitPerformanceUpdate(resolvedScoreSheet, row, {
+                                        timingMethod: e.target.value as TimingMethod,
+                                      })
+                                    }
+                                    className={`h-10 px-1.5 rounded-lg text-xs font-bold shrink-0 ${inputCls}`}
+                                  >
+                                    <option value="FAT">FAT</option>
+                                    <option value="hand">Hand</option>
+                                  </select>
+                                )}
+                                <select
+                                  value={row.status}
+                                  onChange={(e) =>
+                                    commitPerformanceUpdate(resolvedScoreSheet, row, {
+                                      status: e.target.value as TrialPerformanceStatus,
+                                    })
+                                  }
+                                  className={`h-10 px-1.5 rounded-lg text-xs font-bold shrink-0 ${inputCls}`}
+                                >
+                                  <option value="OK">OK</option>
+                                  <option value="DNS">DNS</option>
+                                  <option value="DNF">DNF</option>
+                                  <option value="DQ">DQ</option>
+                                  <option value="NM">NM</option>
+                                </select>
+                                <button
+                                  type="button"
+                                  disabled={!canEditMark}
+                                  onClick={() => commitSingleMark(displayMarkVal)}
+                                  aria-label={`Save mark for ${row.athlete.fullName}`}
+                                  className="h-10 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center justify-center shrink-0 cursor-pointer active:scale-95 disabled:opacity-40"
+                                >
+                                  <Check className="w-4 h-4" />
+                                </button>
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
                             <div className="flex items-center gap-1 shrink-0">
@@ -3915,6 +4218,8 @@ export function EventTrialsWorkspace({
                             </select>
                           </div>
                         </div>
+                          </>
+                        )}
                       </div>
                     );
                   })}

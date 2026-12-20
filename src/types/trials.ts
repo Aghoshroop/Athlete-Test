@@ -126,6 +126,16 @@ export interface TriathlonVariantRecommendation {
   }>;
 }
 
+export interface U16PentathlonSummary {
+  totalPoints: number;
+  eventsCount: number;
+  legs: Array<{
+    label: string;
+    eventName: string;
+    points: number;
+  }>;
+}
+
 export interface AthleteMultiEventSummaryRow {
   rank: number;
   athlete: TrialAthleteEntry;
@@ -134,6 +144,7 @@ export interface AthleteMultiEventSummaryRow {
   eventsScoredCount: number;
   totalOfficialPoints: number;
   recommendedTriathlon?: TriathlonVariantRecommendation;
+  u16Pentathlon?: U16PentathlonSummary;
   strongestEvent?: {
     eventName: string;
     points: number;

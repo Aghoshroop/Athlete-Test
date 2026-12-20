@@ -49,6 +49,7 @@ export const WA_OUTDOOR_TABLES: Record<'male' | 'female', Record<string, WAPoint
     '300m_trial': { a: 2.75, b: 60.0, c: 1.81, isField: false, unit: 'seconds' },
     '500m_trial': { a: 0.92, b: 112.0, c: 1.82, isField: false, unit: 'seconds' },
     '60m_hurdles': { a: 22.5, b: 14.2, c: 1.88, isField: false, unit: 'seconds' },
+    '80m_hurdles': { a: 12.8, b: 18.8, c: 1.89, isField: false, unit: 'seconds' },
     '300m_hurdles': { a: 2.65, b: 66.0, c: 1.83, isField: false, unit: 'seconds' },
     '600m_trial': { a: 0.35, b: 170.0, c: 1.78, isField: false, unit: 'seconds' },
     '1000m_trial': { a: 0.088, b: 290.0, c: 1.84, isField: false, unit: 'seconds' },
@@ -96,6 +97,7 @@ export const WA_OUTDOOR_TABLES: Record<'male' | 'female', Record<string, WAPoint
     '300m_trial': { a: 2.35, b: 68.0, c: 1.81, isField: false, unit: 'seconds' },
     '500m_trial': { a: 0.78, b: 128.0, c: 1.82, isField: false, unit: 'seconds' },
     '60m_hurdles': { a: 21.0, b: 14.5, c: 1.85, isField: false, unit: 'seconds' },
+    '80m_hurdles': { a: 13.5, b: 20.5, c: 1.85, isField: false, unit: 'seconds' },
     '300m_hurdles': { a: 2.15, b: 76.0, c: 1.83, isField: false, unit: 'seconds' },
     '600m_trial': { a: 0.35, b: 185.0, c: 1.78, isField: false, unit: 'seconds' },
     '1000m_trial': { a: 0.074, b: 330.0, c: 1.84, isField: false, unit: 'seconds' },
@@ -166,6 +168,7 @@ const SPRINT_24_HAND_OFFSET_EVENTS = new Set([
   '150m_trial',
   '200m',
   '60m_hurdles',
+  '80m_hurdles',
   '100m_hurdles',
   '110m_hurdles',
 ]);

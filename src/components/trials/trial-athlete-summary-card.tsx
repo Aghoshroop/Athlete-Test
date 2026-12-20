@@ -190,7 +190,14 @@ export function TrialAthleteSummaryCard({
                     )}
                     <td className="py-2.5 px-3 font-extrabold text-slate-950 text-[13px]">
                       <div>{row.athlete.fullName}</div>
-                      {row.recommendedTriathlon ? (
+                      {row.u16Pentathlon ? (
+                        <div className="mt-0.5">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-100 border border-purple-300 text-purple-950 text-[9px] font-black">
+                            ★ U16 Pentathlon ({row.u16Pentathlon.totalPoints} pts •{' '}
+                            {row.u16Pentathlon.eventsCount}/5)
+                          </span>
+                        </div>
+                      ) : row.recommendedTriathlon ? (
                         <div className="mt-0.5">
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-100 border border-indigo-300 text-indigo-950 text-[9px] font-black">
                             ★ {row.recommendedTriathlon.variant} (
