@@ -11,6 +11,7 @@ import {
   SexGroup,
 } from '@/types/athlete';
 import {
+  AthleteMultiEventSummarySheet,
   RankedTrialRow,
   RankedTrialSheet,
   TrialAthleteEntry,
@@ -22,10 +23,12 @@ import {
 import { db } from '@/lib/storage/local-storage-db';
 import {
   BOYS_MEN_GROUP_ORDER,
+  buildAthleteMultiEventSummaries,
   buildGroupWiseEventSheets,
   buildTrialEventCatalog,
   deriveBestFromEntry,
   exportAllTrialSheetsToCsv,
+  exportAthleteMultiEventSummaryToCsv,
   exportTrialSheetToCsv,
   formatTrialMark,
   getTrialEventDisplayName,
@@ -37,8 +40,10 @@ import {
 } from '@/lib/scoring/trial-ranking';
 import { evaluateCategoryPerformance, TimingMethod } from '@/lib/scoring/wa-points';
 import { TrialResultSheetCard } from './trial-result-sheet-card';
+import { TrialAthleteSummaryCard } from './trial-athlete-summary-card';
 import {
   ArrowUpDown,
+  Award,
   Calendar,
   Check,
   CheckCircle2,
@@ -57,6 +62,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  Upload,
   UserPlus,
   Users,
   X,
@@ -96,6 +102,123 @@ function getTodayIsoDate(): string {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function splitCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      cells.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function normalizeCsvDob(raw: string): string | undefined {
+  const cleaned = raw.trim();
+  if (!cleaned) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) return cleaned;
+  const dmy = cleaned.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmy) {
+    const day = dmy[1].padStart(2, '0');
+    const month = dmy[2].padStart(2, '0');
+    const year = dmy[3];
+    if (Number(month) >= 1 && Number(month) <= 12 && Number(day) >= 1 && Number(day) <= 31) {
+      return `${year}-${month}-${day}`;
+    }
+  }
+  return cleaned;
+}
+
+interface ParsedCsvAthleteRow {
+  fullName: string;
+  dateOfBirth?: string;
+  clubOrSquad?: string;
+  eventTokens: string[];
+}
+
+function parseTrialRosterCsv(text: string): { rows: ParsedCsvAthleteRow[]; skippedCount: number } {
+  const cleanText = text.replace(/^\uFEFF/, '');
+  const rawLines = cleanText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+  if (rawLines.length === 0) {
+    return { rows: [], skippedCount: 0 };
+  }
+
+  const firstCells = splitCsvLine(rawLines[0]);
+  const lowerHeaders = firstCells.map((c) => c.toLowerCase().replace(/\s+/g, ' ').trim());
+
+  const isHeaderRow = lowerHeaders.some((h) =>
+    /^(athlete\s*name|full\s*name|name|athlete|player\s*name|student\s*name|dob|date\s*of\s*birth|birth\s*date|birthdate|club|squad|club\s*\/\s*squad|school|academy|team|event|events)$/.test(
+      h
+    )
+  );
+
+  let nameIdx = 0;
+  let dobIdx = -1;
+  let clubIdx = -1;
+  let eventsIdx = -1;
+  let startRow = 0;
+
+  if (isHeaderRow) {
+    startRow = 1;
+    const foundNameIdx = lowerHeaders.findIndex((h) =>
+      /^(athlete\s*name|full\s*name|name|athlete|player(\s*name)?|student(\s*name)?)$/.test(h)
+    );
+    nameIdx = foundNameIdx >= 0 ? foundNameIdx : 0;
+    dobIdx = lowerHeaders.findIndex((h) => /^(dob|date\s*of\s*birth|birth\s*date|birthdate)$/.test(h));
+    clubIdx = lowerHeaders.findIndex((h) =>
+      /^(club|squad|club\s*\/\s*squad|school|academy|team|unit)$/.test(h)
+    );
+    eventsIdx = lowerHeaders.findIndex((h) => /^(event|events|trial\s*events)$/.test(h));
+  }
+
+  const rows: ParsedCsvAthleteRow[] = [];
+  let skippedCount = 0;
+
+  for (let i = startRow; i < rawLines.length; i++) {
+    const cells = splitCsvLine(rawLines[i]);
+    const fullName = (cells[nameIdx] || '').trim();
+    if (!fullName) {
+      skippedCount++;
+      continue;
+    }
+    const rawDob = dobIdx >= 0 ? cells[dobIdx] || '' : '';
+    const rawClub = clubIdx >= 0 ? (cells[clubIdx] || '').trim() : '';
+    const rawEvents = eventsIdx >= 0 ? cells[eventsIdx] || '' : '';
+    const eventTokens = rawEvents
+      ? rawEvents
+          .split(/[;|]+/)
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : [];
+
+    rows.push({
+      fullName,
+      dateOfBirth: rawDob ? normalizeCsvDob(rawDob) : undefined,
+      clubOrSquad: rawClub || undefined,
+      eventTokens,
+    });
+  }
+
+  return { rows, skippedCount };
 }
 
 function generateId(prefix: string): string {
@@ -154,6 +277,8 @@ interface RosterSectionCardProps {
   onJumpToScoreSheet: (category: CompetitionGroupCategory, eventId: string) => void;
   onEditAthlete: (ath: TrialAthleteEntry) => void;
   onDeleteAthlete: (athId: string) => void;
+  selectedIds: Set<string>;
+  onToggleSelectAthlete: (athId: string) => void;
 }
 
 function RosterSectionCard({
@@ -169,6 +294,8 @@ function RosterSectionCard({
   onJumpToScoreSheet,
   onEditAthlete,
   onDeleteAthlete,
+  selectedIds,
+  onToggleSelectAthlete,
 }: RosterSectionCardProps) {
   const isFemale = sex === 'female';
   const totalCount = groups.reduce((sum, g) => sum + g.athletes.length, 0);
@@ -176,30 +303,27 @@ function RosterSectionCard({
   return (
     <div className={`rounded-2xl overflow-hidden ${cardCls}`}>
       <div
-        className={`${
-          isFemale
-            ? 'bg-rose-950/85 border-b border-rose-800/60'
-            : 'bg-indigo-950/85 border-b border-indigo-800/60'
-        } px-4 py-3 flex items-center justify-between`}
+        className={`${isFemale
+          ? 'bg-rose-950/85 border-b border-rose-800/60'
+          : 'bg-indigo-950/85 border-b border-indigo-800/60'
+          } px-4 py-3 flex items-center justify-between`}
       >
         <div className="flex items-center gap-2">
           <span
             className={`w-2.5 h-2.5 rounded-full ${isFemale ? 'bg-rose-400' : 'bg-indigo-400'}`}
           />
           <h4
-            className={`font-black text-xs sm:text-sm uppercase tracking-wider ${
-              isFemale ? 'text-rose-100' : 'text-indigo-100'
-            }`}
+            className={`font-black text-xs sm:text-sm uppercase tracking-wider ${isFemale ? 'text-rose-100' : 'text-indigo-100'
+              }`}
           >
             {sectionTitle}
           </h4>
         </div>
         <span
-          className={`px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
-            isFemale
-              ? 'bg-rose-500/25 border-rose-400/30 text-rose-200'
-              : 'bg-indigo-500/25 border-indigo-400/30 text-indigo-200'
-          }`}
+          className={`px-2.5 py-0.5 rounded-full text-[11px] font-black border ${isFemale
+            ? 'bg-rose-500/25 border-rose-400/30 text-rose-200'
+            : 'bg-indigo-500/25 border-indigo-400/30 text-indigo-200'
+            }`}
         >
           {totalCount} Athlete(s)
         </span>
@@ -213,15 +337,14 @@ function RosterSectionCard({
             <div key={group.category} className="p-3 sm:p-3.5 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span
-                  className={`text-xs font-black uppercase tracking-wider ${
-                    isFemale
-                      ? isLight
-                        ? 'text-rose-700'
-                        : 'text-rose-300'
-                      : isLight
+                  className={`text-xs font-black uppercase tracking-wider ${isFemale
+                    ? isLight
+                      ? 'text-rose-700'
+                      : 'text-rose-300'
+                    : isLight
                       ? 'text-indigo-700'
                       : 'text-indigo-300'
-                  }`}
+                    }`}
                 >
                   {group.meta.label} ({group.athletes.length})
                 </span>
@@ -229,31 +352,43 @@ function RosterSectionCard({
               </div>
 
               <div className="space-y-2">
-                {group.athletes.map((ath) => (
+                {group.athletes.map((ath) => {
+                  const isChecked = selectedIds.has(ath.id);
+                  return (
                   <div
                     key={ath.id}
-                    className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
-                      isLight
-                        ? 'bg-slate-50 border-slate-200'
-                        : 'bg-slate-950/60 border-slate-800'
+                    className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors ${
+                      isChecked
+                        ? isLight
+                          ? 'bg-amber-50 border-amber-400'
+                          : 'bg-amber-500/10 border-amber-500/50'
+                        : isLight
+                          ? 'bg-slate-50 border-slate-200'
+                          : 'bg-slate-950/60 border-slate-800'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 flex-wrap min-w-0">
-                          {ath.bibNumber?.trim() && (
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => onToggleSelectAthlete(ath.id)}
+                            aria-label={`Select ${ath.fullName}`}
+                            className="w-4 h-4 rounded accent-amber-400 cursor-pointer shrink-0"
+                          />
+                          {ath.dateOfBirth?.trim() && (
                             <span
-                              className={`px-2 py-0.5 rounded font-mono text-xs font-black ${
-                                isFemale
-                                  ? isLight
-                                    ? 'bg-rose-100 text-rose-800'
-                                    : 'bg-rose-500/20 text-rose-300'
-                                  : isLight
+                              className={`px-2 py-0.5 rounded font-mono text-xs font-black ${isFemale
+                                ? isLight
+                                  ? 'bg-rose-100 text-rose-800'
+                                  : 'bg-rose-500/20 text-rose-300'
+                                : isLight
                                   ? 'bg-indigo-100 text-indigo-800'
                                   : 'bg-indigo-500/20 text-indigo-300'
-                              }`}
+                                }`}
                             >
-                              #{ath.bibNumber}
+                              DOB: {ath.dateOfBirth}
                             </span>
                           )}
                           <span className="font-bold text-sm sm:text-sm truncate">
@@ -268,7 +403,12 @@ function RosterSectionCard({
                       </div>
 
                       <div className="flex flex-wrap gap-1.5 mt-2">
-                        {ath.selectedEventIds.map((evtId) => {
+                        {ath.selectedEventIds.length === 0 ? (
+                          <span className={`text-[11px] italic ${mutedTextCls}`}>
+                            No events assigned yet — select athlete above or add in Trials
+                          </span>
+                        ) : (
+                          ath.selectedEventIds.map((evtId) => {
                           const evt = eventById.get(evtId);
                           if (!evt) return null;
                           const perf = meetPerformances.find(
@@ -288,15 +428,14 @@ function RosterSectionCard({
                               key={evtId}
                               type="button"
                               onClick={() => onJumpToScoreSheet(ath.competitionCategory, evtId)}
-                              className={`inline-flex items-center gap-1.5 px-2.5 min-h-[36px] sm:min-h-0 sm:py-1 rounded-lg text-xs font-bold border cursor-pointer transition-colors active:scale-95 ${
-                                markStr
-                                  ? isLight
-                                    ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
-                                    : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                                  : isLight
+                              className={`inline-flex items-center gap-1.5 px-2.5 min-h-[36px] sm:min-h-0 sm:py-1 rounded-lg text-xs font-bold border cursor-pointer transition-colors active:scale-95 ${markStr
+                                ? isLight
+                                  ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
+                                  : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                : isLight
                                   ? 'bg-amber-50 border-amber-400 text-amber-950 hover:bg-amber-100'
                                   : 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
-                              }`}
+                                }`}
                               title="Tap to enter mark for this event"
                             >
                               <span>{getTrialEventDisplayName(evt)}</span>
@@ -309,7 +448,7 @@ function RosterSectionCard({
                               )}
                             </button>
                           );
-                        })}
+                        }))}
                       </div>
                     </div>
 
@@ -317,11 +456,10 @@ function RosterSectionCard({
                       <button
                         type="button"
                         onClick={() => onEditAthlete(ath)}
-                        className={`px-3 min-h-[40px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg border text-xs font-bold cursor-pointer active:scale-95 ${
-                          isLight
-                            ? 'border-slate-300 bg-white hover:border-amber-500 text-slate-800'
-                            : 'border-slate-700 hover:border-amber-400 text-slate-200'
-                        }`}
+                        className={`px-3 min-h-[40px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg border text-xs font-bold cursor-pointer active:scale-95 ${isLight
+                          ? 'border-slate-300 bg-white hover:border-amber-500 text-slate-800'
+                          : 'border-slate-700 hover:border-amber-400 text-slate-200'
+                          }`}
                       >
                         Edit Events
                       </button>
@@ -336,7 +474,8 @@ function RosterSectionCard({
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -412,17 +551,35 @@ export function EventTrialsWorkspace({
   // --- Registration Form State ---
   const [editingAthleteId, setEditingAthleteId] = useState<string | null>(null);
   const [regName, setRegName] = useState('');
-  const [regBib, setRegBib] = useState('');
+  const [regDob, setRegDob] = useState('');
   const [regClub, setRegClub] = useState('');
   const [regSex, setRegSex] = useState<SexGroup>('male');
   const [regDivision, setRegDivision] = useState<AgeDivision>('u18');
-  const [regEventIds, setRegEventIds] = useState<string[]>(['evt-100m']);
+  const [regEventIds, setRegEventIds] = useState<string[]>([]);
   const [regSourceAthleteId, setRegSourceAthleteId] = useState<string | undefined>(undefined);
   const [regEventFilter, setRegEventFilter] = useState<EventCategoryFilter>('all');
   const [regEventQuery, setRegEventQuery] = useState('');
   const [showImportDrawer, setShowImportDrawer] = useState(false);
   const [importQuery, setImportQuery] = useState('');
   const [regNotice, setRegNotice] = useState<string | null>(null);
+
+  // --- CSV Bulk Enroll State ---
+  const [csvSex, setCsvSex] = useState<SexGroup | ''>('');
+  const [csvDivision, setCsvDivision] = useState<AgeDivision | ''>('');
+  const [csvNotice, setCsvNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null
+  );
+
+  // --- Roster Bulk Event Assignment State ---
+  const [selectedRosterIds, setSelectedRosterIds] = useState<string[]>([]);
+  const [rosterAssignEventIds, setRosterAssignEventIds] = useState<string[]>([]);
+
+  // --- Score Tab: Take Trial / Assign Roster Athletes State ---
+  const [showTrialAssignDrawer, setShowTrialAssignDrawer] = useState(false);
+  const [trialAssignSex, setTrialAssignSex] = useState<SexGroup>('male');
+  const [trialAssignDivision, setTrialAssignDivision] = useState<AgeDivision>('u18');
+  const [trialAssignEventId, setTrialAssignEventId] = useState<string>('evt-100m');
+  const [trialAssignAthleteIds, setTrialAssignAthleteIds] = useState<string[]>([]);
 
   // --- Custom Trial Events State ---
   const [customEvents, setCustomEvents] = useState<TrialCustomEvent[]>(() =>
@@ -462,6 +619,8 @@ export function EventTrialsWorkspace({
   >({});
 
   // --- Result View State ---
+  const [resultsReportMode, setResultsReportMode] = useState<'events' | 'athlete-summary'>('events');
+  const [isSummaryPrintOpen, setIsSummaryPrintOpen] = useState(false);
   const [resultsSectionFilter, setResultsSectionFilter] = useState<'all' | 'male' | 'female'>('all');
   const [resultsDivisionFilter, setResultsDivisionFilter] = useState<AgeDivision | 'all'>('all');
   const [resultsSearch, setResultsSearch] = useState('');
@@ -662,6 +821,7 @@ export function EventTrialsWorkspace({
     const cat = resolveAthleteCompetitionCategory(athlete);
     const meta = COMPETITION_GROUPS_INFO[cat];
     setRegName(athlete.fullName);
+    setRegDob(athlete.dateOfBirth || '');
     setRegClub(resolveDisplayClub(athlete.club));
     setRegSex(meta.sex);
     setRegDivision(meta.division);
@@ -680,20 +840,16 @@ export function EventTrialsWorkspace({
   const resetRegForm = () => {
     setEditingAthleteId(null);
     setRegName('');
-    setRegBib('');
+    setRegDob('');
     setRegClub('');
     setRegSourceAthleteId(undefined);
-    setRegEventIds(['evt-100m']);
+    setRegEventIds([]);
   };
 
   const handleSaveTrialAthlete = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = regName.trim();
     if (!cleanName) return;
-    if (regEventIds.length === 0) {
-      setRegNotice('Select at least 1 event for this athlete trial entry.');
-      return;
-    }
 
     const now = new Date().toISOString();
     const existing = editingAthleteId
@@ -703,7 +859,7 @@ export function EventTrialsWorkspace({
     const entry: TrialAthleteEntry = {
       id: existing?.id || generateId('trial-ath'),
       meetId: activeMeet.id,
-      bibNumber: regBib.trim(),
+      dateOfBirth: regDob.trim() || undefined,
       fullName: cleanName,
       ageDivision: regDivision,
       sex: regSex,
@@ -721,7 +877,7 @@ export function EventTrialsWorkspace({
     setRegNotice(
       existing
         ? `Updated ${entry.fullName} (${COMPETITION_GROUPS_INFO[entry.competitionCategory].label}) • ${entry.selectedEventIds.length} event(s).`
-        : `Registered ${entry.fullName}${entry.bibNumber ? ` (#${entry.bibNumber})` : ''} in ${COMPETITION_GROUPS_INFO[entry.competitionCategory].label} for ${entry.selectedEventIds.length} trial event(s).`
+        : `Registered ${entry.fullName}${entry.dateOfBirth ? ` (DOB: ${entry.dateOfBirth})` : ''} in ${COMPETITION_GROUPS_INFO[entry.competitionCategory].label} for ${entry.selectedEventIds.length} trial event(s).`
     );
     resetRegForm();
   };
@@ -729,7 +885,7 @@ export function EventTrialsWorkspace({
   const handleStartEditAthlete = (ath: TrialAthleteEntry) => {
     setEditingAthleteId(ath.id);
     setRegName(ath.fullName);
-    setRegBib(ath.bibNumber || '');
+    setRegDob(ath.dateOfBirth || '');
     setRegClub(resolveDisplayClub(ath.clubOrSquad));
     setRegSex(ath.sex);
     setRegDivision(ath.ageDivision);
@@ -746,6 +902,248 @@ export function EventTrialsWorkspace({
     if (editingAthleteId === athId) resetRegForm();
   };
 
+  // --- CSV Bulk Enroll Handlers ---
+  const csvCategory: CompetitionGroupCategory | null = useMemo(() => {
+    if (!csvSex || !csvDivision) return null;
+    return getCategoryForDivisionAndSex(csvDivision, csvSex);
+  }, [csvDivision, csvSex]);
+
+  const handleSelectCsvSex = (nextSex: SexGroup) => {
+    setCsvSex(nextSex);
+    setCsvNotice(null);
+  };
+
+  const handleSelectCsvDivision = (nextDiv: AgeDivision) => {
+    setCsvDivision(nextDiv);
+    setCsvNotice(null);
+  };
+
+  const resolveCsvEventTokens = (
+    tokens: string[],
+    targetCat: CompetitionGroupCategory
+  ): string[] => {
+    if (tokens.length === 0) return [];
+    const allowed = allEventCatalog.filter((evt) =>
+      isTrialEventAllowedForCategory(evt, targetCat)
+    );
+    const matchedIds: string[] = [];
+    for (const token of tokens) {
+      const norm = token.toLowerCase().trim();
+      const hit = allowed.find(
+        (evt) =>
+          evt.id.toLowerCase() === norm ||
+          evt.code.toLowerCase() === norm ||
+          evt.name.toLowerCase() === norm ||
+          getTrialEventDisplayName(evt).toLowerCase() === norm
+      );
+      if (hit && !matchedIds.includes(hit.id)) matchedIds.push(hit.id);
+    }
+    return matchedIds;
+  };
+
+  const handleCsvFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (!csvSex || !csvDivision || !csvCategory) {
+      setCsvNotice({
+        type: 'error',
+        text: 'Please select Section (Boys/Girls) and Age Group Category before uploading a CSV.',
+      });
+      return;
+    }
+
+    try {
+      const text = await file.text();
+      const { rows, skippedCount } = parseTrialRosterCsv(text);
+      if (rows.length === 0) {
+        setCsvNotice({
+          type: 'error',
+          text: 'No athlete names found in the uploaded CSV file.',
+        });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      let addedCount = 0;
+
+      for (const row of rows) {
+        const rowEvents = resolveCsvEventTokens(row.eventTokens, csvCategory);
+        const entry: TrialAthleteEntry = {
+          id: generateId('trial-ath'),
+          meetId: activeMeet.id,
+          dateOfBirth: row.dateOfBirth,
+          fullName: row.fullName,
+          ageDivision: csvDivision,
+          sex: csvSex,
+          competitionCategory: csvCategory,
+          clubOrSquad: row.clubOrSquad,
+          selectedEventIds: Array.from(new Set(rowEvents)),
+          createdAt: now,
+          updatedAt: now,
+        };
+        db.saveTrialAthlete(entry);
+        addedCount++;
+      }
+
+      setTrialAthletes(db.getTrialAthletes());
+      setTrialPerformances(db.getTrialPerformances());
+      const catLabel = COMPETITION_GROUPS_INFO[csvCategory].label;
+      setCsvNotice({
+        type: 'success',
+        text: `Added ${addedCount} athlete(s) into ${catLabel}${
+          skippedCount > 0 ? ` (${skippedCount} empty row(s) skipped)` : ''
+        }. Select athletes in Roster or go to Score Entry to assign trial events.`,
+      });
+      setRegNotice(`CSV Import: Added ${addedCount} athlete(s) into ${catLabel}.`);
+    } catch {
+      setCsvNotice({
+        type: 'error',
+        text: 'Could not read the CSV file. Ensure it is a valid .csv text file.',
+      });
+    }
+  };
+
+  // --- Bulk Assign Events to Selected Roster Athletes ---
+  const selectedRosterSet = useMemo(() => new Set(selectedRosterIds), [selectedRosterIds]);
+
+  const toggleSelectRosterAthlete = (athId: string) => {
+    setSelectedRosterIds((prev) =>
+      prev.includes(athId) ? prev.filter((id) => id !== athId) : [...prev, athId]
+    );
+  };
+
+  const handleAssignEventsToSelectedRoster = () => {
+    if (selectedRosterIds.length === 0 || rosterAssignEventIds.length === 0) return;
+    const now = new Date().toISOString();
+    let updatedCount = 0;
+
+    for (const ath of meetAthletes) {
+      if (!selectedRosterSet.has(ath.id)) continue;
+      const validToAdd = rosterAssignEventIds.filter((evtId) => {
+        const evt = eventById.get(evtId);
+        return evt ? isTrialEventAllowedForCategory(evt, ath.competitionCategory) : false;
+      });
+      if (validToAdd.length === 0) continue;
+      const merged = Array.from(new Set([...ath.selectedEventIds, ...validToAdd]));
+      db.saveTrialAthlete({
+        ...ath,
+        selectedEventIds: merged,
+        updatedAt: now,
+      });
+      updatedCount++;
+    }
+
+    setTrialAthletes(db.getTrialAthletes());
+    setTrialPerformances(db.getTrialPerformances());
+    setRegNotice(
+      `Assigned ${rosterAssignEventIds.length} event(s) to ${updatedCount} selected athlete(s).`
+    );
+    setSelectedRosterIds([]);
+    setRosterAssignEventIds([]);
+  };
+
+  // --- Score Tab: Add Selected Roster Athletes to a Trial Event ---
+  const trialAssignCategory = useMemo(
+    () => getCategoryForDivisionAndSex(trialAssignDivision, trialAssignSex),
+    [trialAssignDivision, trialAssignSex]
+  );
+
+  const trialAssignCompatibleEvents = useMemo(
+    () =>
+      allEventCatalog.filter((evt) =>
+        isTrialEventAllowedForCategory(evt, trialAssignCategory)
+      ),
+    [allEventCatalog, trialAssignCategory]
+  );
+
+  const trialAssignGroupAthletes = useMemo(
+    () =>
+      meetAthletes.filter((a) => a.competitionCategory === trialAssignCategory),
+    [meetAthletes, trialAssignCategory]
+  );
+
+  const handleStartTrialForSelected = () => {
+    if (!trialAssignEventId || trialAssignAthleteIds.length === 0) return;
+    const now = new Date().toISOString();
+    const idSet = new Set(trialAssignAthleteIds);
+
+    for (const ath of trialAssignGroupAthletes) {
+      if (!idSet.has(ath.id)) continue;
+      if (!ath.selectedEventIds.includes(trialAssignEventId)) {
+        db.saveTrialAthlete({
+          ...ath,
+          selectedEventIds: [...ath.selectedEventIds, trialAssignEventId],
+          updatedAt: now,
+        });
+      }
+    }
+
+    setTrialAthletes(db.getTrialAthletes());
+    setTrialPerformances(db.getTrialPerformances());
+    setSelectedSheetKey(`${trialAssignCategory}__${trialAssignEventId}`);
+    setTrialAssignAthleteIds([]);
+    setShowTrialAssignDrawer(false);
+  };
+
+  const handleDownloadSampleCsv = () => {
+    const sample = [
+      'Athlete Name,DOB,Club / Squad',
+      'Rohan Kumar,2009-04-12,Speed Track Club',
+      'Aarav Singh,2009-08-25,Metro Athletics',
+    ].join('\r\n');
+    const blob = new Blob([sample], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'sample-roster-enroll.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportRosterCsv = () => {
+    const escapeCell = (val: string | undefined) => {
+      const s = val || '';
+      return s.includes(',') || s.includes('"') || s.includes('\n')
+        ? `"${s.replace(/"/g, '""')}"`
+        : s;
+    };
+    const headers = ['Athlete Name', 'DOB', 'Section', 'Age Group', 'Category', 'Club / Squad', 'Events'];
+    const lines = [
+      headers.join(','),
+      ...filteredRoster.map((ath) => {
+        const eventNames = ath.selectedEventIds
+          .map((id) => {
+            const evt = eventById.get(id);
+            return evt ? getTrialEventDisplayName(evt) : id;
+          })
+          .join('; ');
+        return [
+          escapeCell(ath.fullName),
+          escapeCell(ath.dateOfBirth),
+          escapeCell(ath.sex === 'female' ? 'Girls / Women' : 'Boys / Men'),
+          escapeCell(ath.ageDivision.toUpperCase()),
+          escapeCell(COMPETITION_GROUPS_INFO[ath.competitionCategory].label),
+          escapeCell(resolveDisplayClub(ath.clubOrSquad)),
+          escapeCell(eventNames),
+        ].join(',');
+      }),
+    ];
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const safeMeet = activeMeet.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    a.download = `${safeMeet}-roster.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   // --- Filtering Roster (Search Bar + Boys/Girls Strict Separation) ---
   const filteredRoster = useMemo(() => {
     const q = rosterSearch.trim().toLowerCase();
@@ -760,7 +1158,7 @@ export function EventTrialsWorkspace({
         .join(' ');
       return (
         ath.fullName.toLowerCase().includes(q) ||
-        (ath.bibNumber || '').toLowerCase().includes(q) ||
+        (ath.dateOfBirth || '').toLowerCase().includes(q) ||
         (ath.clubOrSquad || '').toLowerCase().includes(q) ||
         COMPETITION_GROUPS_INFO[ath.competitionCategory].label.toLowerCase().includes(q) ||
         eventNames.includes(q)
@@ -808,7 +1206,7 @@ export function EventTrialsWorkspace({
         s.rows.some(
           (r) =>
             r.athlete.fullName.toLowerCase().includes(q) ||
-            (r.athlete.bibNumber || '').toLowerCase().includes(q)
+            (r.athlete.dateOfBirth || '').toLowerCase().includes(q)
         )
     );
   }, [allRankedSheets, scoreSearchQuery]);
@@ -845,8 +1243,8 @@ export function EventTrialsWorkspace({
     let nextRaw = patch.clearMark
       ? undefined
       : patch.rawMark !== undefined
-      ? patch.rawMark
-      : existing?.rawMark;
+        ? patch.rawMark
+        : existing?.rawMark;
 
     // If attempts updated, compute best mark from valid attempts
     if (patch.attempts !== undefined) {
@@ -899,7 +1297,7 @@ export function EventTrialsWorkspace({
         s.rows.some(
           (r) =>
             r.athlete.fullName.toLowerCase().includes(q) ||
-            (r.athlete.bibNumber || '').toLowerCase().includes(q)
+            (r.athlete.dateOfBirth || '').toLowerCase().includes(q)
         )
       );
     });
@@ -944,6 +1342,37 @@ export function EventTrialsWorkspace({
     const csv = exportTrialSheetToCsv(sheet, activeMeet);
     const slug = `${sheet.categoryCode}-${sheet.eventCode}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     downloadCsv(`${slug}-ranked-results.csv`, csv);
+  };
+
+  const athleteSummarySheets = useMemo(
+    () => buildAthleteMultiEventSummaries(meetAthletes, allRankedSheets),
+    [meetAthletes, allRankedSheets]
+  );
+
+  const filteredSummarySheets = useMemo(() => {
+    const q = resultsSearch.trim().toLowerCase();
+    return athleteSummarySheets.filter((s) => {
+      if (resultsSectionFilter !== 'all' && s.sex !== resultsSectionFilter) return false;
+      if (resultsDivisionFilter !== 'all' && s.ageDivision !== resultsDivisionFilter) return false;
+      if (!q) return true;
+      return (
+        s.categoryLabel.toLowerCase().includes(q) ||
+        s.events.some((e) => e.eventName.toLowerCase().includes(q)) ||
+        s.rows.some(
+          (r) =>
+            r.athlete.fullName.toLowerCase().includes(q) ||
+            (r.athlete.dateOfBirth || '').toLowerCase().includes(q)
+        )
+      );
+    });
+  }, [athleteSummarySheets, resultsDivisionFilter, resultsSearch, resultsSectionFilter]);
+
+  const handleExportSummaryCsv = (sheet: AthleteMultiEventSummarySheet) => {
+    const csv = exportAthleteMultiEventSummaryToCsv(sheet, activeMeet);
+    const slug = `${sheet.categoryShortLabel}-multi-event-points`
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-');
+    downloadCsv(`${slug}.csv`, csv);
   };
 
   // Surface styling tokens matching dashboard dark/light theme
@@ -993,11 +1422,10 @@ export function EventTrialsWorkspace({
               <button
                 type="button"
                 onClick={() => setShowMobileMeetActions((v) => !v)}
-                className={`md:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer ${
-                  isLight
-                    ? 'border-slate-300 bg-slate-50 text-slate-800'
-                    : 'border-slate-700 bg-slate-800 text-slate-200'
-                }`}
+                className={`md:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer ${isLight
+                  ? 'border-slate-300 bg-slate-50 text-slate-800'
+                  : 'border-slate-700 bg-slate-800 text-slate-200'
+                  }`}
               >
                 <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400" />
                 {showMobileMeetActions ? 'Hide Tools' : 'Meet & Print'}
@@ -1068,11 +1496,10 @@ export function EventTrialsWorkspace({
                       setIsEditingMeet(true);
                     }}
                     title="Edit trial meet details"
-                    className={`p-2 sm:p-1.5 rounded-xl sm:rounded-lg border min-h-[40px] sm:min-h-0 ${
-                      isLight
-                        ? 'border-slate-200 hover:bg-slate-100 text-slate-600'
-                        : 'border-slate-700 hover:bg-slate-800 text-slate-300'
-                    } cursor-pointer`}
+                    className={`p-2 sm:p-1.5 rounded-xl sm:rounded-lg border min-h-[40px] sm:min-h-0 ${isLight
+                      ? 'border-slate-200 hover:bg-slate-100 text-slate-600'
+                      : 'border-slate-700 hover:bg-slate-800 text-slate-300'
+                      } cursor-pointer`}
                   >
                     <Edit3 className="w-4 h-4" />
                   </button>
@@ -1125,11 +1552,10 @@ export function EventTrialsWorkspace({
               type="button"
               disabled={allRankedSheets.length === 0}
               onClick={handleExportAllCsv}
-              className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                isLight
-                  ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-800'
-                  : 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100'
-              }`}
+              className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${isLight
+                ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-800'
+                : 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100'
+                }`}
             >
               <Download className="w-4 h-4" />
               Export CSV
@@ -1150,9 +1576,8 @@ export function EventTrialsWorkspace({
         {isNewMeetOpen && (
           <form
             onSubmit={handleCreateMeet}
-            className={`mt-4 pt-4 border-t ${
-              isLight ? 'border-slate-200' : 'border-slate-800'
-            } flex flex-col sm:flex-row sm:flex-wrap sm:items-end gap-3`}
+            className={`mt-4 pt-4 border-t ${isLight ? 'border-slate-200' : 'border-slate-800'
+              } flex flex-col sm:flex-row sm:flex-wrap sm:items-end gap-3`}
           >
             <div className="flex-1 min-w-[200px]">
               <label className={`block text-[11px] font-bold mb-1 ${mutedTextCls}`}>
@@ -1206,20 +1631,18 @@ export function EventTrialsWorkspace({
 
         {/* Sub-view Switcher (Full Labels on Desktop, 3-Across Clean Thumb Tabs on Mobile) */}
         <div
-          className={`mt-3 pt-3 border-t ${
-            isLight ? 'border-slate-200' : 'border-slate-800'
-          } grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2`}
+          className={`mt-3 pt-3 border-t ${isLight ? 'border-slate-200' : 'border-slate-800'
+            } grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2`}
         >
           <button
             type="button"
             onClick={() => setSubView('register')}
-            className={`inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2 sm:px-4 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer ${
-              subView === 'register'
-                ? 'bg-amber-400 text-slate-950 shadow-sm'
-                : isLight
+            className={`inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2 sm:px-4 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer ${subView === 'register'
+              ? 'bg-amber-400 text-slate-950 shadow-sm'
+              : isLight
                 ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800'
-            }`}
+              }`}
           >
             <UserPlus className="w-4 h-4 shrink-0" />
             <span className="sm:hidden">1. Roster ({meetAthletes.length})</span>
@@ -1229,13 +1652,12 @@ export function EventTrialsWorkspace({
           <button
             type="button"
             onClick={() => setSubView('score')}
-            className={`inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2 sm:px-4 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer ${
-              subView === 'score'
-                ? 'bg-amber-400 text-slate-950 shadow-sm'
-                : isLight
+            className={`inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2 sm:px-4 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer ${subView === 'score'
+              ? 'bg-amber-400 text-slate-950 shadow-sm'
+              : isLight
                 ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800'
-            }`}
+              }`}
           >
             <ClipboardList className="w-4 h-4 shrink-0" />
             <span className="sm:hidden">2. Scores ({allRankedSheets.length})</span>
@@ -1245,13 +1667,12 @@ export function EventTrialsWorkspace({
           <button
             type="button"
             onClick={() => setSubView('results')}
-            className={`inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2 sm:px-4 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer ${
-              subView === 'results'
-                ? 'bg-amber-400 text-slate-950 shadow-sm'
-                : isLight
+            className={`inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2 sm:px-4 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer ${subView === 'results'
+              ? 'bg-amber-400 text-slate-950 shadow-sm'
+              : isLight
                 ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800'
-            }`}
+              }`}
           >
             <ListOrdered className="w-4 h-4 shrink-0" />
             <span className="sm:hidden">3. Results</span>
@@ -1270,13 +1691,12 @@ export function EventTrialsWorkspace({
             <button
               type="button"
               onClick={() => setMobileRegPanel('form')}
-              className={`min-h-[44px] px-3 rounded-xl text-xs font-black border flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-                mobileRegPanel === 'form'
-                  ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm'
-                  : isLight
+              className={`min-h-[44px] px-3 rounded-xl text-xs font-black border flex items-center justify-center gap-1.5 cursor-pointer transition-all ${mobileRegPanel === 'form'
+                ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm'
+                : isLight
                   ? 'bg-white border-slate-300 text-slate-700'
                   : 'bg-slate-900 border-slate-800 text-slate-300'
-              }`}
+                }`}
             >
               <UserPlus className="w-4 h-4" />
               {editingAthleteId ? 'Editing Athlete' : '+ Register Athlete'}
@@ -1284,13 +1704,12 @@ export function EventTrialsWorkspace({
             <button
               type="button"
               onClick={() => setMobileRegPanel('roster')}
-              className={`min-h-[44px] px-3 rounded-xl text-xs font-black border flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-                mobileRegPanel === 'roster'
-                  ? 'bg-indigo-500 text-white border-indigo-400 shadow-sm'
-                  : isLight
+              className={`min-h-[44px] px-3 rounded-xl text-xs font-black border flex items-center justify-center gap-1.5 cursor-pointer transition-all ${mobileRegPanel === 'roster'
+                ? 'bg-indigo-500 text-white border-indigo-400 shadow-sm'
+                : isLight
                   ? 'bg-white border-slate-300 text-slate-700'
                   : 'bg-slate-900 border-slate-800 text-slate-300'
-              }`}
+                }`}
             >
               <Search className="w-4 h-4" />
               Search Roster ({meetAthletes.length})
@@ -1298,688 +1717,906 @@ export function EventTrialsWorkspace({
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-            {/* Registration / Edit Form */}
+            {/* Left Column: Registration / Edit Form + CSV Bulk Enroll */}
+            <div
+              className={`${mobileRegPanel === 'form' ? 'block' : 'hidden xl:block'
+                } xl:col-span-5 space-y-4`}
+            >
             <form
               onSubmit={handleSaveTrialAthlete}
-              className={`${
-                mobileRegPanel === 'form' ? 'block' : 'hidden xl:block'
-              } xl:col-span-5 rounded-2xl p-4 sm:p-5 space-y-4 ${cardCls}`}
+              className={`rounded-2xl p-4 sm:p-5 space-y-4 ${cardCls}`}
             >
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm sm:text-base font-black flex items-center gap-2">
-                  <UserPlus className="w-4 h-4 text-amber-400" />
-                  {editingAthleteId ? 'Edit Trial Athlete Entry' : 'Register Athlete for Trials'}
-                </h3>
-                <p className={`text-[11px] ${mutedTextCls}`}>
-                  Only the selected trial events below will include this athlete.
-                </p>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm sm:text-base font-black flex items-center gap-2">
+                    <UserPlus className="w-4 h-4 text-amber-400" />
+                    {editingAthleteId ? 'Edit Trial Athlete Entry' : 'Register Athlete for Trials'}
+                  </h3>
+                  <p className={`text-[11px] ${mutedTextCls}`}>
+                    Only the selected trial events below will include this athlete.
+                  </p>
+                </div>
+                {existingAthletes.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowImportDrawer((v) => !v)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-400 text-[11px] font-bold cursor-pointer shrink-0"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Load Academy Athlete
+                  </button>
+                )}
               </div>
-              {existingAthletes.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowImportDrawer((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-400 text-[11px] font-bold cursor-pointer shrink-0"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Load Academy Athlete
-                </button>
+
+              {regNotice && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-2 text-xs text-emerald-300 font-semibold">
+                  <span className="flex-1 min-w-[180px]">{regNotice}</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setMobileRegPanel('roster')}
+                      className="xl:hidden px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[11px] font-black cursor-pointer"
+                    >
+                      View Roster &rarr;
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRegNotice(null)}
+                      className="p-1 hover:text-white cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
               )}
-            </div>
 
-            {regNotice && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-2 text-xs text-emerald-300 font-semibold">
-                <span className="flex-1 min-w-[180px]">{regNotice}</span>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setMobileRegPanel('roster')}
-                    className="xl:hidden px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[11px] font-black cursor-pointer"
-                  >
-                    View Roster &rarr;
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRegNotice(null)}
-                    className="p-1 hover:text-white cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Quick Import Drawer from Existing Roster */}
-            {showImportDrawer && existingAthletes.length > 0 && (
-              <div
-                className={`rounded-xl p-3 border space-y-2 ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-950/80 border-slate-700'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-sky-400">
-                    Quick Pick from Academy Roster
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowImportDrawer(false)}
-                    className={`text-xs ${mutedTextCls} hover:text-white cursor-pointer`}
-                  >
-                    Close
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  value={importQuery}
-                  onChange={(e) => setImportQuery(e.target.value)}
-                  placeholder="Search saved athlete name or event..."
-                  className={`w-full px-2.5 py-1.5 rounded-lg text-xs ${inputCls}`}
-                />
-                <div className="max-h-40 overflow-y-auto space-y-1">
-                  {filteredImportCandidates.slice(0, 25).map((a) => {
-                    const already = enrolledAcademySet.has(a.id);
-                    const meta = COMPETITION_GROUPS_INFO[resolveAthleteCompetitionCategory(a)];
-                    return (
-                      <button
-                        key={a.id}
-                        type="button"
-                        onClick={() => handleImportExistingAthlete(a)}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                          isLight
-                            ? 'hover:bg-slate-200 text-slate-800'
-                            : 'hover:bg-slate-800 text-slate-200'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <span className="font-bold truncate">{a.fullName}</span>{' '}
-                          <span className={`text-[10px] ${mutedTextCls}`}>
-                            • {meta.shortLabel} • {a.primaryEventName}
-                          </span>
-                        </div>
-                        <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                            already
-                              ? 'bg-emerald-500/20 text-emerald-400'
-                              : 'bg-sky-500/20 text-sky-300'
-                          }`}
-                        >
-                          {already ? 'In Meet' : 'Load'}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Section Toggle: Boys/Men vs Girls/Women */}
-            <div>
-              <label className={`block text-[11px] font-extrabold uppercase tracking-wider mb-1.5 ${mutedTextCls}`}>
-                Section (Boys & Girls Strictly Separate)
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleChangeRegSex('male')}
-                  className={`min-h-[46px] sm:min-h-0 py-2.5 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer active:scale-95 ${
-                    regSex === 'male'
-                      ? 'bg-indigo-600 text-white border-indigo-400 shadow-sm'
-                      : isLight
-                      ? 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
-                      : 'bg-slate-950 border-slate-700 text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  Boys / Men Section
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleChangeRegSex('female')}
-                  className={`min-h-[46px] sm:min-h-0 py-2.5 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer active:scale-95 ${
-                    regSex === 'female'
-                      ? 'bg-rose-600 text-white border-rose-400 shadow-sm'
-                      : isLight
-                      ? 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
-                      : 'bg-slate-950 border-slate-700 text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  Girls / Women Section
-                </button>
-              </div>
-            </div>
-
-            {/* Age Group Selection (Senior, U20, U18, U16, U14) */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className={`text-[11px] font-extrabold uppercase tracking-wider ${mutedTextCls}`}>
-                  Age Group Category
-                </label>
-                <span className="text-[11px] font-black text-amber-400">
-                  {COMPETITION_GROUPS_INFO[regCategory].label}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-                {AGE_DIVISIONS.map((div) => (
-                  <button
-                    key={div.id}
-                    type="button"
-                    onClick={() => handleChangeRegDivision(div.id)}
-                    className={`min-h-[46px] sm:min-h-0 py-1.5 px-2 rounded-xl sm:rounded-lg text-center border transition-all cursor-pointer active:scale-95 ${
-                      regDivision === div.id
-                        ? 'bg-amber-400 text-slate-950 border-amber-300 font-black'
-                        : isLight
-                        ? 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
-                        : 'bg-slate-950 border-slate-700 text-slate-300 hover:bg-slate-800'
-                    }`}
-                  >
-                    <div className="text-xs font-black">{div.short}</div>
-                    <div className="text-[9px] opacity-80">{div.rule}</div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Athlete Identity Inputs */}
-            <div className="grid grid-cols-2 sm:grid-cols-12 gap-3">
-              <div className="col-span-2 sm:col-span-6">
-                <label className={`block text-[11px] font-bold mb-1 ${mutedTextCls}`}>
-                  Athlete Full Name *
-                </label>
-                <input
-                  type="text"
-                  value={regName}
-                  onChange={(e) => setRegName(e.target.value)}
-                  placeholder="e.g. Rohan Kumar"
-                  required
-                  className={`w-full px-3 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-base sm:text-xs font-semibold ${inputCls}`}
-                />
-              </div>
-              <div className="col-span-1 sm:col-span-3">
-                <label className={`block text-[11px] font-bold mb-1 ${mutedTextCls}`}>
-                  Bib # (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={regBib}
-                  onChange={(e) => setRegBib(e.target.value)}
-                  placeholder="Optional"
-                  className={`w-full px-3 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-base sm:text-xs font-mono font-bold ${inputCls}`}
-                />
-              </div>
-              <div className="col-span-1 sm:col-span-3">
-                <label className={`block text-[11px] font-bold mb-1 ${mutedTextCls}`}>
-                  Club / Squad
-                </label>
-                <input
-                  type="text"
-                  value={regClub}
-                  onChange={(e) => setRegClub(e.target.value)}
-                  placeholder="Optional"
-                  className={`w-full px-3 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-base sm:text-xs font-semibold ${inputCls}`}
-                />
-              </div>
-            </div>
-
-            {/* Event Multi-Select Picker (Strictly ONLY chosen events apply!) */}
-            <div
-              className={`rounded-xl border p-3 space-y-2.5 ${
-                isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-950/70 border-slate-800'
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-black">
-                  Select Trial Event(s) — Only These Apply
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setShowCustomEventDrawer((v) => !v)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-400 text-[10px] font-black cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" />
-                    Custom Event
-                  </button>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-black">
-                    {regEventIds.length} Selected
-                  </span>
-                </div>
-              </div>
-
-              {/* Inline Custom Event Creator (Saved permanently into the event list) */}
-              {showCustomEventDrawer && (
+              {/* Quick Import Drawer from Existing Roster */}
+              {showImportDrawer && existingAthletes.length > 0 && (
                 <div
-                  className={`rounded-xl border p-3 space-y-2.5 ${
-                    isLight ? 'bg-white border-sky-300' : 'bg-slate-900 border-sky-500/40'
-                  }`}
+                  className={`rounded-xl p-3 border space-y-2 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-950/80 border-slate-700'
+                    }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-black uppercase tracking-wider text-sky-400">
-                      Add Custom Trial Event to Event List
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-sky-400">
+                      Quick Pick from Academy Roster
                     </span>
                     <button
                       type="button"
-                      onClick={() => setShowCustomEventDrawer(false)}
-                      className={`text-xs ${mutedTextCls} cursor-pointer`}
+                      onClick={() => setShowImportDrawer(false)}
+                      className={`text-xs ${mutedTextCls} hover:text-white cursor-pointer`}
                     >
                       Close
                     </button>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                    <div className="sm:col-span-6">
-                      <label className={`block text-[10px] font-bold mb-1 ${mutedTextCls}`}>
-                        Event Name *
-                      </label>
-                      <input
-                        type="text"
-                        value={customEvtName}
-                        onChange={(e) => setCustomEvtName(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleAddCustomEvent();
-                          }
-                        }}
-                        placeholder="e.g. 80m, 30m Flying, Medicine Ball Throw"
-                        className={`w-full px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-semibold ${inputCls}`}
-                      />
-                    </div>
-                    <div className="sm:col-span-3">
-                      <label className={`block text-[10px] font-bold mb-1 ${mutedTextCls}`}>
-                        Scoring Type
-                      </label>
-                      <select
-                        value={customEvtUnit}
-                        onChange={(e) =>
-                          setCustomEvtUnit(e.target.value as 'seconds' | 'meters' | 'points')
-                        }
-                        className={`w-full px-2.5 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-bold ${inputCls}`}
-                      >
-                        <option value="seconds">Time (sec — low #1)</option>
-                        <option value="meters">Dist / Ht (m — high #1)</option>
-                        <option value="points">Points (high #1)</option>
-                      </select>
-                    </div>
-                    <div className="sm:col-span-3">
-                      <label className={`block text-[10px] font-bold mb-1 ${mutedTextCls}`}>
-                        For Section
-                      </label>
-                      <select
-                        value={customEvtAllowedSex}
-                        onChange={(e) =>
-                          setCustomEvtAllowedSex(e.target.value as 'all' | 'male' | 'female')
-                        }
-                        className={`w-full px-2.5 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-bold ${inputCls}`}
-                      >
-                        <option value="all">Boys &amp; Girls</option>
-                        <option value="male">Boys / Men Only</option>
-                        <option value="female">Girls / Women Only</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={customEvtWind}
-                        onChange={(e) => setCustomEvtWind(e.target.checked)}
-                        className="rounded"
-                      />
-                      Track wind reading (m/s)
-                    </label>
-                    <button
-                      type="button"
-                      onClick={handleAddCustomEvent}
-                      disabled={!customEvtName.trim()}
-                      className="px-4 min-h-[40px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-40"
-                    >
-                      Add to Event List &amp; Select
-                    </button>
+                  <input
+                    type="text"
+                    value={importQuery}
+                    onChange={(e) => setImportQuery(e.target.value)}
+                    placeholder="Search saved athlete name or event..."
+                    className={`w-full px-2.5 py-1.5 rounded-lg text-xs ${inputCls}`}
+                  />
+                  <div className="max-h-40 overflow-y-auto space-y-1">
+                    {filteredImportCandidates.slice(0, 25).map((a) => {
+                      const already = enrolledAcademySet.has(a.id);
+                      const meta = COMPETITION_GROUPS_INFO[resolveAthleteCompetitionCategory(a)];
+                      return (
+                        <button
+                          key={a.id}
+                          type="button"
+                          onClick={() => handleImportExistingAthlete(a)}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${isLight
+                            ? 'hover:bg-slate-200 text-slate-800'
+                            : 'hover:bg-slate-800 text-slate-200'
+                            }`}
+                        >
+                          <div className="min-w-0">
+                            <span className="font-bold truncate">{a.fullName}</span>{' '}
+                            <span className={`text-[10px] ${mutedTextCls}`}>
+                              • {meta.shortLabel} • {a.primaryEventName}
+                            </span>
+                          </div>
+                          <span
+                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${already
+                              ? 'bg-emerald-500/20 text-emerald-400'
+                              : 'bg-sky-500/20 text-sky-300'
+                              }`}
+                          >
+                            {already ? 'In Meet' : 'Load'}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
 
-              {/* Selected event summary chips */}
-              {regEventIds.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {regEventIds.map((id) => {
-                    const evt = eventById.get(id);
-                    if (!evt) return null;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => toggleRegEvent(id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-black cursor-pointer hover:bg-amber-300"
-                      >
-                        {getTrialEventDisplayName(evt)}
-                        <X className="w-3 h-3" />
-                      </button>
-                    );
-                  })}
+              {/* Section Toggle: Boys/Men vs Girls/Women */}
+              <div>
+                <label className={`block text-[11px] font-extrabold uppercase tracking-wider mb-1.5 ${mutedTextCls}`}>
+                  Section (Boys & Girls Strictly Separate)
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleChangeRegSex('male')}
+                    className={`min-h-[46px] sm:min-h-0 py-2.5 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer active:scale-95 ${regSex === 'male'
+                      ? 'bg-indigo-600 text-white border-indigo-400 shadow-sm'
+                      : isLight
+                        ? 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+                        : 'bg-slate-950 border-slate-700 text-slate-300 hover:bg-slate-800'
+                      }`}
+                  >
+                    Boys / Men Section
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleChangeRegSex('female')}
+                    className={`min-h-[46px] sm:min-h-0 py-2.5 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer active:scale-95 ${regSex === 'female'
+                      ? 'bg-rose-600 text-white border-rose-400 shadow-sm'
+                      : isLight
+                        ? 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+                        : 'bg-slate-950 border-slate-700 text-slate-300 hover:bg-slate-800'
+                      }`}
+                  >
+                    Girls / Women Section
+                  </button>
                 </div>
-              )}
-
-              {/* Quick trial presets */}
-              <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                <span className={mutedTextCls}>Quick Combos:</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    applyPresetEvents(['evt-100m', regSex === 'female' ? 'evt-100mh' : 'evt-110mh'])
-                  }
-                  className="px-2 py-0.5 rounded border border-slate-600/60 hover:border-amber-400 text-amber-300 font-bold cursor-pointer"
-                >
-                  100m + Sprint Hurdles
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyPresetEvents(['evt-100m', 'evt-200m'])}
-                  className="px-2 py-0.5 rounded border border-slate-600/60 hover:border-amber-400 text-amber-300 font-bold cursor-pointer"
-                >
-                  100m + 200m
-                </button>
-                {regDivision === 'u14' && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => applyPresetEvents(['evt-u14-triathlon-a'])}
-                      className="px-2 py-0.5 rounded border border-emerald-500/40 text-emerald-300 font-bold cursor-pointer"
-                    >
-                      U14 Triathlon A
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => applyPresetEvents(['evt-u14-triathlon-b', 'evt-back-throw-1kg'])}
-                      className="px-2 py-0.5 rounded border border-emerald-500/40 text-emerald-300 font-bold cursor-pointer"
-                    >
-                      U14 Triathlon B + 1kg Back Throw
-                    </button>
-                  </>
-                )}
               </div>
 
-              {/* Event filter pills + search */}
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    ['all', 'All'],
-                    ['sprints_hurdles', 'Sprints & Hurdles'],
-                    ['distance', 'Distance'],
-                    ['jumps', 'Jumps'],
-                    ['throws', 'Throws'],
-                    ['u14_combined', 'U14 / Combined'],
-                    ...(customEvents.length > 0
-                      ? ([['custom', `Custom (${customEvents.length})`]] as Array<
+              {/* Age Group Selection (Senior, U20, U18, U16, U14) */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className={`text-[11px] font-extrabold uppercase tracking-wider ${mutedTextCls}`}>
+                    Age Group Category
+                  </label>
+                  <span className="text-[11px] font-black text-amber-400">
+                    {COMPETITION_GROUPS_INFO[regCategory].label}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                  {AGE_DIVISIONS.map((div) => (
+                    <button
+                      key={div.id}
+                      type="button"
+                      onClick={() => handleChangeRegDivision(div.id)}
+                      className={`min-h-[46px] sm:min-h-0 py-1.5 px-2 rounded-xl sm:rounded-lg text-center border transition-all cursor-pointer active:scale-95 ${regDivision === div.id
+                        ? 'bg-amber-400 text-slate-950 border-amber-300 font-black'
+                        : isLight
+                          ? 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+                          : 'bg-slate-950 border-slate-700 text-slate-300 hover:bg-slate-800'
+                        }`}
+                    >
+                      <div className="text-xs font-black">{div.short}</div>
+                      <div className="text-[9px] opacity-80">{div.rule}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Athlete Identity Inputs */}
+              <div className="grid grid-cols-2 sm:grid-cols-12 gap-3">
+                <div className="col-span-2 sm:col-span-6">
+                  <label className={`block text-[11px] font-bold mb-1 ${mutedTextCls}`}>
+                    Athlete Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    value={regName}
+                    onChange={(e) => setRegName(e.target.value)}
+                    placeholder="e.g. Rohan Kumar"
+                    required
+                    className={`w-full px-3 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-base sm:text-xs font-semibold ${inputCls}`}
+                  />
+                </div>
+                <div className="col-span-1 sm:col-span-3">
+                  <label className={`block text-[11px] font-bold mb-1 ${mutedTextCls}`}>
+                    DOB (Optional)
+                  </label>
+                  <input
+                    type="date"
+                    value={regDob}
+                    onChange={(e) => setRegDob(e.target.value)}
+                    className={`w-full px-2.5 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-base sm:text-xs font-mono font-bold ${inputCls}`}
+                  />
+                </div>
+                <div className="col-span-1 sm:col-span-3">
+                  <label className={`block text-[11px] font-bold mb-1 ${mutedTextCls}`}>
+                    Club / Squad
+                  </label>
+                  <input
+                    type="text"
+                    value={regClub}
+                    onChange={(e) => setRegClub(e.target.value)}
+                    placeholder="Optional"
+                    className={`w-full px-3 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-base sm:text-xs font-semibold ${inputCls}`}
+                  />
+                </div>
+              </div>
+
+              {/* Event Multi-Select Picker (Strictly ONLY chosen events apply!) */}
+              <div
+                className={`rounded-xl border p-3 space-y-2.5 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-950/70 border-slate-800'
+                  }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-black">
+                    Trial Event(s) — Optional (Can Assign Later in Trials)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowCustomEventDrawer((v) => !v)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-400 text-[10px] font-black cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      Custom Event
+                    </button>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-black">
+                      {regEventIds.length} Selected
+                    </span>
+                  </div>
+                </div>
+
+                {/* Inline Custom Event Creator (Saved permanently into the event list) */}
+                {showCustomEventDrawer && (
+                  <div
+                    className={`rounded-xl border p-3 space-y-2.5 ${isLight ? 'bg-white border-sky-300' : 'bg-slate-900 border-sky-500/40'
+                      }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-sky-400">
+                        Add Custom Trial Event to Event List
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowCustomEventDrawer(false)}
+                        className={`text-xs ${mutedTextCls} cursor-pointer`}
+                      >
+                        Close
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                      <div className="sm:col-span-6">
+                        <label className={`block text-[10px] font-bold mb-1 ${mutedTextCls}`}>
+                          Event Name *
+                        </label>
+                        <input
+                          type="text"
+                          value={customEvtName}
+                          onChange={(e) => setCustomEvtName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleAddCustomEvent();
+                            }
+                          }}
+                          placeholder="e.g. 80m, 30m Flying, Medicine Ball Throw"
+                          className={`w-full px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-semibold ${inputCls}`}
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label className={`block text-[10px] font-bold mb-1 ${mutedTextCls}`}>
+                          Scoring Type
+                        </label>
+                        <select
+                          value={customEvtUnit}
+                          onChange={(e) =>
+                            setCustomEvtUnit(e.target.value as 'seconds' | 'meters' | 'points')
+                          }
+                          className={`w-full px-2.5 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-bold ${inputCls}`}
+                        >
+                          <option value="seconds">Time (sec — low #1)</option>
+                          <option value="meters">Dist / Ht (m — high #1)</option>
+                          <option value="points">Points (high #1)</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label className={`block text-[10px] font-bold mb-1 ${mutedTextCls}`}>
+                          For Section
+                        </label>
+                        <select
+                          value={customEvtAllowedSex}
+                          onChange={(e) =>
+                            setCustomEvtAllowedSex(e.target.value as 'all' | 'male' | 'female')
+                          }
+                          className={`w-full px-2.5 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-bold ${inputCls}`}
+                        >
+                          <option value="all">Boys &amp; Girls</option>
+                          <option value="male">Boys / Men Only</option>
+                          <option value="female">Girls / Women Only</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={customEvtWind}
+                          onChange={(e) => setCustomEvtWind(e.target.checked)}
+                          className="rounded"
+                        />
+                        Track wind reading (m/s)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleAddCustomEvent}
+                        disabled={!customEvtName.trim()}
+                        className="px-4 min-h-[40px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-40"
+                      >
+                        Add to Event List &amp; Select
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Selected event summary chips */}
+                {regEventIds.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {regEventIds.map((id) => {
+                      const evt = eventById.get(id);
+                      if (!evt) return null;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => toggleRegEvent(id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-black cursor-pointer hover:bg-amber-300"
+                        >
+                          {getTrialEventDisplayName(evt)}
+                          <X className="w-3 h-3" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Quick trial presets */}
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                  <span className={mutedTextCls}>Quick Combos:</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      applyPresetEvents(['evt-100m', regSex === 'female' ? 'evt-100mh' : 'evt-110mh'])
+                    }
+                    className="px-2 py-0.5 rounded border border-slate-600/60 hover:border-amber-400 text-amber-300 font-bold cursor-pointer"
+                  >
+                    100m + Sprint Hurdles
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyPresetEvents(['evt-100m', 'evt-200m'])}
+                    className="px-2 py-0.5 rounded border border-slate-600/60 hover:border-amber-400 text-amber-300 font-bold cursor-pointer"
+                  >
+                    100m + 200m
+                  </button>
+                  {regDivision === 'u14' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => applyPresetEvents(['evt-u14-triathlon-a'])}
+                        className="px-2 py-0.5 rounded border border-emerald-500/40 text-emerald-300 font-bold cursor-pointer"
+                      >
+                        U14 Triathlon A
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyPresetEvents(['evt-u14-triathlon-b', 'evt-back-throw-1kg'])}
+                        className="px-2 py-0.5 rounded border border-emerald-500/40 text-emerald-300 font-bold cursor-pointer"
+                      >
+                        U14 Triathlon B + 1kg Back Throw
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {/* Event filter pills + search */}
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ['all', 'All'],
+                      ['sprints_hurdles', 'Sprints & Hurdles'],
+                      ['distance', 'Distance'],
+                      ['jumps', 'Jumps'],
+                      ['throws', 'Throws'],
+                      ['u14_combined', 'U14 / Combined'],
+                      ...(customEvents.length > 0
+                        ? ([['custom', `Custom (${customEvents.length})`]] as Array<
                           [EventCategoryFilter, string]
                         >)
-                      : []),
-                  ] as Array<[EventCategoryFilter, string]>
-                ).map(([fid, label]) => (
-                  <button
-                    key={fid}
-                    type="button"
-                    onClick={() => setRegEventFilter(fid)}
-                    className={`px-2.5 py-1 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${
-                      regEventFilter === fid
+                        : []),
+                    ] as Array<[EventCategoryFilter, string]>
+                  ).map(([fid, label]) => (
+                    <button
+                      key={fid}
+                      type="button"
+                      onClick={() => setRegEventFilter(fid)}
+                      className={`px-2.5 py-1 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${regEventFilter === fid
                         ? 'bg-slate-700 text-white'
                         : isLight
-                        ? 'bg-white text-slate-600 border border-slate-200'
-                        : 'bg-slate-900 text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+                          ? 'bg-white text-slate-600 border border-slate-200'
+                          : 'bg-slate-900 text-slate-400 hover:text-white'
+                        }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
 
-              <div className="relative">
-                <Search className={`w-4 h-4 absolute left-3 top-3 sm:top-2.5 ${mutedTextCls}`} />
-                <input
-                  type="text"
-                  value={regEventQuery}
-                  onChange={(e) => setRegEventQuery(e.target.value)}
-                  placeholder="Search events (e.g. 100m, hurdles, long jump, custom)..."
-                  className={`w-full pl-9 pr-3 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs ${inputCls}`}
-                />
-              </div>
+                <div className="relative">
+                  <Search className={`w-4 h-4 absolute left-3 top-3 sm:top-2.5 ${mutedTextCls}`} />
+                  <input
+                    type="text"
+                    value={regEventQuery}
+                    onChange={(e) => setRegEventQuery(e.target.value)}
+                    placeholder="Search events (e.g. 100m, hurdles, long jump, custom)..."
+                    className={`w-full pl-9 pr-3 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs ${inputCls}`}
+                  />
+                </div>
 
-              <div className="max-h-60 sm:max-h-52 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-1.5 pr-1">
-                {compatibleRegEvents.map((evt) => {
-                  const isSelected = regEventIds.includes(evt.id);
-                  const cleanLabel = getTrialEventDisplayName(evt);
-                  return (
-                    <div
-                      key={evt.id}
-                      className={`rounded-xl sm:rounded-lg border flex items-center justify-between gap-1 overflow-hidden transition-all ${
-                        isSelected
+                <div className="max-h-60 sm:max-h-52 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-1.5 pr-1">
+                  {compatibleRegEvents.map((evt) => {
+                    const isSelected = regEventIds.includes(evt.id);
+                    const cleanLabel = getTrialEventDisplayName(evt);
+                    return (
+                      <div
+                        key={evt.id}
+                        className={`rounded-xl sm:rounded-lg border flex items-center justify-between gap-1 overflow-hidden transition-all ${isSelected
                           ? isLight
                             ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
                             : 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
                           : isLight
-                          ? 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
-                          : 'bg-slate-900/90 border-slate-800 text-slate-300 hover:border-slate-700'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => toggleRegEvent(evt.id)}
-                        className="flex-1 min-w-0 text-left px-3 min-h-[44px] sm:min-h-0 py-2 text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer active:scale-95"
+                            ? 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                            : 'bg-slate-900/90 border-slate-800 text-slate-300 hover:border-slate-700'
+                          }`}
                       >
-                        <span className="truncate flex items-center gap-1.5">
-                          <span className="truncate">{cleanLabel}</span>
-                          {evt.isCustom && (
-                            <span className="px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-400 text-[9px] font-black shrink-0 uppercase">
-                              Custom
-                            </span>
-                          )}
-                        </span>
-                        {isSelected && (
-                          <Check className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-emerald-400 shrink-0" />
-                        )}
-                      </button>
-                      {evt.isCustom && (
                         <button
                           type="button"
-                          onClick={() => handleDeleteCustomEvent(evt.id)}
-                          title={`Delete custom event ${cleanLabel}`}
-                          aria-label={`Delete custom event ${cleanLabel}`}
-                          className="px-2 min-h-[44px] sm:min-h-0 py-2 text-rose-400 hover:bg-rose-500/15 shrink-0 cursor-pointer"
+                          onClick={() => toggleRegEvent(evt.id)}
+                          className="flex-1 min-w-0 text-left px-3 min-h-[44px] sm:min-h-0 py-2 text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer active:scale-95"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <span className="truncate flex items-center gap-1.5">
+                            <span className="truncate">{cleanLabel}</span>
+                            {evt.isCustom && (
+                              <span className="px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-400 text-[9px] font-black shrink-0 uppercase">
+                                Custom
+                              </span>
+                            )}
+                          </span>
+                          {isSelected && (
+                            <Check className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-emerald-400 shrink-0" />
+                          )}
                         </button>
-                      )}
-                    </div>
-                  );
-                })}
+                        {evt.isCustom && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCustomEvent(evt.id)}
+                            title={`Delete custom event ${cleanLabel}`}
+                            aria-label={`Delete custom event ${cleanLabel}`}
+                            className="px-2 min-h-[44px] sm:min-h-0 py-2 text-rose-400 hover:bg-rose-500/15 shrink-0 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="submit"
-                className="flex-1 min-h-[48px] sm:min-h-0 py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm cursor-pointer transition-colors shadow-sm active:scale-95"
-              >
-                {editingAthleteId
-                  ? 'Save Athlete Trial Changes'
-                  : `Register in ${COMPETITION_GROUPS_INFO[regCategory].shortLabel}`}
-              </button>
-              {editingAthleteId && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="submit"
+                  className="flex-1 min-h-[48px] sm:min-h-0 py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm cursor-pointer transition-colors shadow-sm active:scale-95"
+                >
+                  {editingAthleteId
+                    ? 'Save Athlete Trial Changes'
+                    : `Register in ${COMPETITION_GROUPS_INFO[regCategory].shortLabel}`}
+                </button>
+                {editingAthleteId && (
+                  <button
+                    type="button"
+                    onClick={resetRegForm}
+                    className="min-h-[48px] sm:min-h-0 py-2.5 px-4 rounded-xl border border-slate-600 text-xs font-bold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+            </form>
+
+            {/* CSV Bulk Enroll Card */}
+            <div className={`rounded-2xl p-4 sm:p-5 space-y-3.5 ${cardCls}`}>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-black flex items-center gap-2">
+                    <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+                    Bulk CSV Roster Enroll
+                  </h3>
+                  <p className={`text-[11px] mt-0.5 ${mutedTextCls}`}>
+                    Select the Category &amp; Age Group first, then upload a CSV file to automatically add all athlete names.
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={resetRegForm}
-                  className="min-h-[48px] sm:min-h-0 py-2.5 px-4 rounded-xl border border-slate-600 text-xs font-bold cursor-pointer"
+                  onClick={handleDownloadSampleCsv}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-700 hover:border-slate-500 text-[11px] font-bold cursor-pointer shrink-0"
+                  title="Download sample CSV template"
                 >
-                  Cancel
+                  <Download className="w-3.5 h-3.5" />
+                  Sample CSV
                 </button>
-              )}
-            </div>
-          </form>
+              </div>
 
-          {/* Right Panel: Live Search Bar + Boys / Men & Girls / Women Separate Roster */}
-          <div
-            className={`${
-              mobileRegPanel === 'roster' ? 'block' : 'hidden xl:block'
-            } xl:col-span-7 space-y-4`}
-          >
-            {/* Search Bar & Filters */}
-            <div className={`rounded-2xl p-3.5 sm:p-4 space-y-3 ${cardCls}`}>
-              <div className="flex flex-col sm:flex-row gap-2.5">
-                <div className="relative flex-1">
-                  <Search className={`w-4 h-4 absolute left-3 top-3 sm:top-2.5 ${mutedTextCls}`} />
-                  <input
-                    type="text"
-                    value={rosterSearch}
-                    onChange={(e) => setRosterSearch(e.target.value)}
-                    placeholder="Search athlete name, bib #, or event..."
-                    className={`w-full pl-9 pr-9 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-base sm:text-sm font-medium ${inputCls}`}
-                  />
-                  {rosterSearch && (
-                    <button
-                      type="button"
-                      onClick={() => setRosterSearch('')}
-                      aria-label="Clear search"
-                      className="absolute right-2.5 top-2.5 p-1 text-slate-400 hover:text-white cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
+              {csvNotice && (
+                <div
+                  className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold border ${
+                    csvNotice.type === 'success'
+                      ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                      : 'bg-rose-500/15 border-rose-500/30 text-rose-300'
+                  }`}
+                >
+                  <span>{csvNotice.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => setCsvNotice(null)}
+                    className="p-0.5 hover:text-white cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
                 </div>
+              )}
 
-                <div className="grid grid-cols-2 sm:flex gap-2">
-                  <select
-                    value={rosterDivisionFilter}
-                    onChange={(e) =>
-                      setRosterDivisionFilter(e.target.value as AgeDivision | 'all')
-                    }
-                    className={`rounded-xl px-3 min-h-[44px] sm:min-h-0 sm:py-2 text-base sm:text-xs font-bold ${inputCls}`}
+              {/* Step 1: Required Section */}
+              <div>
+                <label className={`block text-[11px] font-extrabold uppercase tracking-wider mb-1.5 ${mutedTextCls}`}>
+                  1. Select Section *
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCsvSex('male')}
+                    className={`min-h-[42px] sm:min-h-0 py-2 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                      csvSex === 'male'
+                        ? 'bg-indigo-600 text-white border-indigo-400 shadow-sm'
+                        : isLight
+                          ? 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+                          : 'bg-slate-950 border-slate-700 text-slate-300 hover:bg-slate-800'
+                    }`}
                   >
-                    <option value="all">All Age Groups</option>
-                    {AGE_DIVISIONS.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={rosterEventFilter}
-                    onChange={(e) => setRosterEventFilter(e.target.value)}
-                    className={`rounded-xl px-3 min-h-[44px] sm:min-h-0 sm:py-2 text-base sm:text-xs font-bold sm:max-w-[200px] ${inputCls}`}
+                    Boys / Men
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCsvSex('female')}
+                    className={`min-h-[42px] sm:min-h-0 py-2 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                      csvSex === 'female'
+                        ? 'bg-rose-600 text-white border-rose-400 shadow-sm'
+                        : isLight
+                          ? 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+                          : 'bg-slate-950 border-slate-700 text-slate-300 hover:bg-slate-800'
+                    }`}
                   >
-                    <option value="all">All Events</option>
-                    {activeMeetEventIds.map((evt) => (
-                      <option key={evt.id} value={evt.id}>
-                        {getTrialEventDisplayName(evt)}
-                      </option>
-                    ))}
-                  </select>
+                    Girls / Women
+                  </button>
                 </div>
               </div>
 
-              {/* Section Quick Filter Tabs (Boys / Men vs Girls / Women) */}
-              <div className="grid grid-cols-3 sm:flex items-center gap-1.5 text-xs font-black">
-                {(
-                  [
-                    ['all', `Both (${filteredRoster.length})`],
+              {/* Step 2: Required Age Group Category */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className={`text-[11px] font-extrabold uppercase tracking-wider ${mutedTextCls}`}>
+                    2. Select Age Group Category *
+                  </label>
+                  {csvCategory && (
+                    <span className="text-[11px] font-black text-amber-400">
+                      {COMPETITION_GROUPS_INFO[csvCategory].label}
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                  {AGE_DIVISIONS.map((div) => (
+                    <button
+                      key={`csv-div-${div.id}`}
+                      type="button"
+                      onClick={() => handleSelectCsvDivision(div.id)}
+                      className={`min-h-[42px] sm:min-h-0 py-1.5 px-2 rounded-xl sm:rounded-lg text-center border transition-all cursor-pointer ${
+                        csvDivision === div.id
+                          ? 'bg-amber-400 text-slate-950 border-amber-300 font-black'
+                          : isLight
+                            ? 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+                            : 'bg-slate-950 border-slate-700 text-slate-300 hover:bg-slate-800'
+                      }`}
+                    >
+                      <div className="text-xs font-black">{div.short}</div>
+                      <div className="text-[9px] opacity-80">{div.rule}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Step 3: Upload CSV (No Events Required Upfront) */}
+              <div>
+                <label
+                  className={`w-full flex items-center justify-center gap-2 min-h-[46px] py-2.5 px-4 rounded-xl text-xs font-black border-2 border-dashed transition-all ${
+                    csvCategory
+                      ? 'border-emerald-500/60 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 cursor-pointer'
+                      : isLight
+                        ? 'border-slate-300 bg-slate-100 text-slate-400 cursor-not-allowed'
+                        : 'border-slate-800 bg-slate-950/50 text-slate-500 cursor-not-allowed'
+                  }`}
+                >
+                  <Upload className="w-4 h-4 shrink-0" />
+                  <span>
+                    {csvCategory
+                      ? `Upload CSV to Add Athletes to ${COMPETITION_GROUPS_INFO[csvCategory].shortLabel}`
+                      : 'Select Section & Age Group Above First'}
+                  </span>
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    disabled={!csvCategory}
+                    onChange={handleCsvFileUpload}
+                    className="hidden"
+                  />
+                </label>
+                <p className={`text-[10px] mt-1.5 ${mutedTextCls}`}>
+                  Adds all athlete names from CSV into the selected Age Group (with optional <span className="font-mono">DOB</span> &amp; <span className="font-mono">Club / Squad</span>). Assign events later when taking trials!
+                </p>
+              </div>
+            </div>
+            </div>
+
+            {/* Right Panel: Live Search Bar + Boys / Men & Girls / Women Separate Roster */}
+            <div
+              className={`${mobileRegPanel === 'roster' ? 'block' : 'hidden xl:block'
+                } xl:col-span-7 space-y-4`}
+            >
+              {/* Search Bar & Filters */}
+              <div className={`rounded-2xl p-3.5 sm:p-4 space-y-3 ${cardCls}`}>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <div className="relative flex-1">
+                    <Search className={`w-4 h-4 absolute left-3 top-3 sm:top-2.5 ${mutedTextCls}`} />
+                    <input
+                      type="text"
+                      value={rosterSearch}
+                      onChange={(e) => setRosterSearch(e.target.value)}
+                      placeholder="Search athlete name, DOB, or event..."
+                      className={`w-full pl-9 pr-9 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-base sm:text-sm font-medium ${inputCls}`}
+                    />
+                    {rosterSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setRosterSearch('')}
+                        aria-label="Clear search"
+                        className="absolute right-2.5 top-2.5 p-1 text-slate-400 hover:text-white cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:flex gap-2">
+                    <select
+                      value={rosterDivisionFilter}
+                      onChange={(e) =>
+                        setRosterDivisionFilter(e.target.value as AgeDivision | 'all')
+                      }
+                      className={`rounded-xl px-3 min-h-[44px] sm:min-h-0 sm:py-2 text-base sm:text-xs font-bold ${inputCls}`}
+                    >
+                      <option value="all">All Age Groups</option>
+                      {AGE_DIVISIONS.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={rosterEventFilter}
+                      onChange={(e) => setRosterEventFilter(e.target.value)}
+                      className={`rounded-xl px-3 min-h-[44px] sm:min-h-0 sm:py-2 text-base sm:text-xs font-bold sm:max-w-[200px] ${inputCls}`}
+                    >
+                      <option value="all">All Events</option>
+                      {activeMeetEventIds.map((evt) => (
+                        <option key={evt.id} value={evt.id}>
+                          {getTrialEventDisplayName(evt)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Section Quick Filter Tabs (Boys / Men vs Girls / Women) */}
+                <div className="grid grid-cols-3 sm:flex items-center gap-1.5 text-xs font-black">
+                  {(
                     [
-                      'male',
-                      `Boys (${boysRosterByGroup.reduce((s, g) => s + g.athletes.length, 0)})`,
-                    ],
-                    [
-                      'female',
-                      `Girls (${girlsRosterByGroup.reduce((s, g) => s + g.athletes.length, 0)})`,
-                    ],
-                  ] as const
-                ).map(([tabKey, label]) => (
-                  <button
-                    key={tabKey}
-                    type="button"
-                    onClick={() => setRosterSexTab(tabKey)}
-                    className={`min-h-[40px] sm:min-h-0 sm:py-1.5 px-3 rounded-xl border transition-colors cursor-pointer ${
-                      rosterSexTab === tabKey
+                      ['all', `Both (${filteredRoster.length})`],
+                      [
+                        'male',
+                        `Boys (${boysRosterByGroup.reduce((s, g) => s + g.athletes.length, 0)})`,
+                      ],
+                      [
+                        'female',
+                        `Girls (${girlsRosterByGroup.reduce((s, g) => s + g.athletes.length, 0)})`,
+                      ],
+                    ] as const
+                  ).map(([tabKey, label]) => (
+                    <button
+                      key={tabKey}
+                      type="button"
+                      onClick={() => setRosterSexTab(tabKey)}
+                      className={`min-h-[40px] sm:min-h-0 sm:py-1.5 px-3 rounded-xl border transition-colors cursor-pointer ${rosterSexTab === tabKey
                         ? tabKey === 'female'
                           ? 'bg-rose-600 text-white border-rose-500'
                           : tabKey === 'male'
-                          ? 'bg-indigo-600 text-white border-indigo-500'
-                          : 'bg-amber-400 text-slate-950 border-amber-300'
+                            ? 'bg-indigo-600 text-white border-indigo-500'
+                            : 'bg-amber-400 text-slate-950 border-amber-300'
                         : isLight
-                        ? 'bg-slate-50 border-slate-200 text-slate-700'
-                        : 'bg-slate-950 border-slate-800 text-slate-300'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
+                          ? 'bg-slate-50 border-slate-200 text-slate-700'
+                          : 'bg-slate-950 border-slate-800 text-slate-300'
+                        }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className={`text-[11px] font-medium flex flex-wrap items-center justify-between gap-2 ${mutedTextCls}`}>
+                  <span>
+                    Tap any event badge on an athlete to jump directly to Mark Entry
+                  </span>
+                  <div className="flex items-center gap-3">
+                    {filteredRoster.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleExportRosterCsv}
+                        className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        Export Roster CSV
+                      </button>
+                    )}
+                    {allRankedSheets.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSubView('score')}
+                        className="text-amber-400 hover:text-amber-300 font-bold cursor-pointer"
+                      >
+                        Go to Score Entry &rarr;
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
 
-              <div className={`text-[11px] font-medium flex flex-wrap justify-between gap-2 ${mutedTextCls}`}>
-                <span>
-                  Tap any event badge on an athlete to jump directly to Mark Entry
-                </span>
-                {allRankedSheets.length > 0 && (
+              {meetAthletes.length === 0 ? (
+                <div className={`rounded-2xl p-8 text-center space-y-3 ${cardCls}`}>
+                  <Users className="w-8 h-8 mx-auto text-amber-400 opacity-80" />
+                  <h4 className="font-black text-base">No Athletes Registered in This Trial Yet</h4>
+                  <p className={`text-xs max-w-md mx-auto ${mutedTextCls}`}>
+                    Add new trial athletes by Age Group (Senior, U20, U18, U16, U14) or upload a CSV to add names in bulk.
+                  </p>
                   <button
                     type="button"
-                    onClick={() => setSubView('score')}
-                    className="text-amber-400 hover:text-amber-300 font-bold cursor-pointer"
+                    onClick={() => setMobileRegPanel('form')}
+                    className="xl:hidden inline-flex items-center gap-1.5 px-4 min-h-[44px] rounded-xl bg-emerald-500 text-slate-950 text-xs font-black cursor-pointer"
                   >
-                    Go to Score Entry &rarr;
+                    <UserPlus className="w-4 h-4" />
+                    + Register First Athlete
                   </button>
-                )}
-              </div>
-            </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Bulk Assign Events to Selected Athletes Bar */}
+                  <div className={`rounded-2xl p-3.5 space-y-2.5 ${cardCls}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-black">
+                        {selectedRosterIds.length > 0
+                          ? `${selectedRosterIds.length} Athlete(s) Selected — Assign Trial Event(s)`
+                          : 'Select athletes below (checkbox) to assign trial events in bulk'}
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px] font-bold">
+                        {filteredRoster.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedRosterIds(filteredRoster.map((a) => a.id))}
+                            className="text-sky-400 hover:text-sky-300 cursor-pointer"
+                          >
+                            Select All Visible ({filteredRoster.length})
+                          </button>
+                        )}
+                        {selectedRosterIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedRosterIds([])}
+                            className="text-slate-400 hover:text-white cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    </div>
 
-            {meetAthletes.length === 0 ? (
-              <div className={`rounded-2xl p-8 text-center space-y-3 ${cardCls}`}>
-                <Users className="w-8 h-8 mx-auto text-amber-400 opacity-80" />
-                <h4 className="font-black text-base">No Athletes Registered in This Trial Yet</h4>
-                <p className={`text-xs max-w-md mx-auto ${mutedTextCls}`}>
-                  Add new trial athletes by Age Group (Senior, U20, U18, U16, U14) and pick ONLY the events they will contest.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setMobileRegPanel('form')}
-                  className="xl:hidden inline-flex items-center gap-1.5 px-4 min-h-[44px] rounded-xl bg-emerald-500 text-slate-950 text-xs font-black cursor-pointer"
-                >
-                  <UserPlus className="w-4 h-4" />
-                  + Register First Athlete
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {rosterSexTab !== 'female' && (
-                  <RosterSectionCard
-                    sectionTitle="Boys / Men Section"
-                    sex="male"
-                    groups={boysRosterByGroup}
-                    emptyMessage="No Boys / Men athletes match your current filter."
-                    isLight={isLight}
-                    cardCls={cardCls}
-                    mutedTextCls={mutedTextCls}
-                    eventById={eventById}
-                    meetPerformances={meetPerformances}
-                    onJumpToScoreSheet={jumpToScoreSheet}
-                    onEditAthlete={handleStartEditAthlete}
-                    onDeleteAthlete={handleDeleteTrialAthlete}
-                  />
-                )}
-                {rosterSexTab !== 'male' && (
-                  <RosterSectionCard
-                    sectionTitle="Girls / Women Section"
-                    sex="female"
-                    groups={girlsRosterByGroup}
-                    emptyMessage="No Girls / Women athletes match your current filter."
-                    isLight={isLight}
-                    cardCls={cardCls}
-                    mutedTextCls={mutedTextCls}
-                    eventById={eventById}
-                    meetPerformances={meetPerformances}
-                    onJumpToScoreSheet={jumpToScoreSheet}
-                    onEditAthlete={handleStartEditAthlete}
-                    onDeleteAthlete={handleDeleteTrialAthlete}
-                  />
-                )}
-              </div>
-            )}
-          </div>
+                    {selectedRosterIds.length > 0 && (
+                      <div className="space-y-2 pt-1 border-t border-slate-800/70">
+                        <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                          {allEventCatalog.map((evt) => {
+                            const active = rosterAssignEventIds.includes(evt.id);
+                            return (
+                              <button
+                                key={`bulk-assign-${evt.id}`}
+                                type="button"
+                                onClick={() =>
+                                  setRosterAssignEventIds((prev) =>
+                                    prev.includes(evt.id)
+                                      ? prev.filter((id) => id !== evt.id)
+                                      : [...prev, evt.id]
+                                  )
+                                }
+                                className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                                  active
+                                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                                    : isLight
+                                      ? 'bg-slate-50 border-slate-200 text-slate-700'
+                                      : 'bg-slate-950 border-slate-800 text-slate-400'
+                                }`}
+                              >
+                                {getTrialEventDisplayName(evt)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={rosterAssignEventIds.length === 0}
+                          onClick={handleAssignEventsToSelectedRoster}
+                          className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-40"
+                        >
+                          Add {rosterAssignEventIds.length} Event(s) to {selectedRosterIds.length} Athlete(s)
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {rosterSexTab !== 'female' && (
+                    <RosterSectionCard
+                      sectionTitle="Boys / Men Section"
+                      sex="male"
+                      groups={boysRosterByGroup}
+                      emptyMessage="No Boys / Men athletes match your current filter."
+                      isLight={isLight}
+                      cardCls={cardCls}
+                      mutedTextCls={mutedTextCls}
+                      eventById={eventById}
+                      meetPerformances={meetPerformances}
+                      onJumpToScoreSheet={jumpToScoreSheet}
+                      onEditAthlete={handleStartEditAthlete}
+                      onDeleteAthlete={handleDeleteTrialAthlete}
+                      selectedIds={selectedRosterSet}
+                      onToggleSelectAthlete={toggleSelectRosterAthlete}
+                    />
+                  )}
+                  {rosterSexTab !== 'male' && (
+                    <RosterSectionCard
+                      sectionTitle="Girls / Women Section"
+                      sex="female"
+                      groups={girlsRosterByGroup}
+                      emptyMessage="No Girls / Women athletes match your current filter."
+                      isLight={isLight}
+                      cardCls={cardCls}
+                      mutedTextCls={mutedTextCls}
+                      eventById={eventById}
+                      meetPerformances={meetPerformances}
+                      onJumpToScoreSheet={jumpToScoreSheet}
+                      onEditAthlete={handleStartEditAthlete}
+                      onDeleteAthlete={handleDeleteTrialAthlete}
+                      selectedIds={selectedRosterSet}
+                      onToggleSelectAthlete={toggleSelectRosterAthlete}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -2020,9 +2657,8 @@ export function EventTrialsWorkspace({
                         setSelectedSheetKey(activeScoreSheets[prevIdx].sheetKey);
                       }
                     }}
-                    className={`min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center cursor-pointer active:scale-95 ${
-                      isLight ? 'border-slate-300 bg-white' : 'border-slate-700 bg-slate-950'
-                    }`}
+                    className={`min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center cursor-pointer active:scale-95 ${isLight ? 'border-slate-300 bg-white' : 'border-slate-700 bg-slate-950'
+                      }`}
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
@@ -2062,9 +2698,8 @@ export function EventTrialsWorkspace({
                         setSelectedSheetKey(activeScoreSheets[nextIdx].sheetKey);
                       }
                     }}
-                    className={`min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center cursor-pointer active:scale-95 ${
-                      isLight ? 'border-slate-300 bg-white' : 'border-slate-700 bg-slate-950'
-                    }`}
+                    className={`min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center cursor-pointer active:scale-95 ${isLight ? 'border-slate-300 bg-white' : 'border-slate-700 bg-slate-950'
+                      }`}
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>
@@ -2105,11 +2740,10 @@ export function EventTrialsWorkspace({
                   return (
                     <div key={sexKey} className="space-y-1.5">
                       <div
-                        className={`text-[10px] font-black uppercase tracking-wider px-2 py-1 rounded ${
-                          sexKey === 'male'
-                            ? 'bg-indigo-500/20 text-indigo-300'
-                            : 'bg-rose-500/20 text-rose-300'
-                        }`}
+                        className={`text-[10px] font-black uppercase tracking-wider px-2 py-1 rounded ${sexKey === 'male'
+                          ? 'bg-indigo-500/20 text-indigo-300'
+                          : 'bg-rose-500/20 text-rose-300'
+                          }`}
                       >
                         {sexKey === 'male' ? 'Boys / Men Sheets' : 'Girls / Women Sheets'} (
                         {groupSheets.length})
@@ -2123,32 +2757,29 @@ export function EventTrialsWorkspace({
                             key={sheet.sheetKey}
                             type="button"
                             onClick={() => setSelectedSheetKey(sheet.sheetKey)}
-                            className={`w-full text-left px-3 py-2 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                              isSelected
-                                ? 'bg-amber-400 text-slate-950 border-amber-300 font-black'
-                                : isLight
+                            className={`w-full text-left px-3 py-2 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${isSelected
+                              ? 'bg-amber-400 text-slate-950 border-amber-300 font-black'
+                              : isLight
                                 ? 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
                                 : 'bg-slate-950/70 border-slate-800 text-slate-200 hover:border-slate-700'
-                            }`}
+                              }`}
                           >
                             <div className="min-w-0">
                               <div className="text-xs font-black truncate">{sheet.eventName}</div>
                               <div
-                                className={`text-[10px] truncate ${
-                                  isSelected ? 'text-slate-800 font-bold' : mutedTextCls
-                                }`}
+                                className={`text-[10px] truncate ${isSelected ? 'text-slate-800 font-bold' : mutedTextCls
+                                  }`}
                               >
                                 {sheet.categoryLabel}
                               </div>
                             </div>
                             <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
-                                isSelected
-                                  ? 'bg-slate-950 text-amber-300'
-                                  : allScored
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${isSelected
+                                ? 'bg-slate-950 text-amber-300'
+                                : allScored
                                   ? 'bg-emerald-500/20 text-emerald-300'
                                   : 'bg-slate-800 text-slate-300'
-                              }`}
+                                }`}
                             >
                               {allScored && <CheckCircle2 className="w-3 h-3" />}
                               {sheet.scoredCount}/{sheet.totalRegistered}
@@ -2165,9 +2796,159 @@ export function EventTrialsWorkspace({
 
           {/* Right Score Entry Table */}
           <div className={`lg:col-span-8 rounded-2xl p-4 sm:p-5 space-y-4 ${cardCls}`}>
+            {/* Take Trial / Select Roster Athletes for an Event */}
+            <div
+              className={`rounded-xl border p-3 space-y-3 ${
+                isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-950/70 border-slate-800'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-black flex items-center gap-1.5">
+                    <UserPlus className="w-3.5 h-3.5 text-amber-400" />
+                    Take Trial: Select Athletes &amp; Add Event
+                  </div>
+                  <p className={`text-[11px] ${mutedTextCls}`}>
+                    Pick the Age Group &amp; Trial Event, check the athletes taking this trial, and add them to the sheet.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowTrialAssignDrawer((v) => !v)}
+                  className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer shrink-0"
+                >
+                  {showTrialAssignDrawer ? 'Close Picker' : '+ Select Athletes for Trial'}
+                </button>
+              </div>
+
+              {(showTrialAssignDrawer || !resolvedScoreSheet) && meetAthletes.length > 0 && (
+                <div className="space-y-3 pt-2 border-t border-slate-800/60">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <select
+                      value={trialAssignSex}
+                      onChange={(e) => {
+                        setTrialAssignSex(e.target.value as SexGroup);
+                        setTrialAssignAthleteIds([]);
+                      }}
+                      className={`rounded-xl px-2.5 py-2 text-xs font-bold ${inputCls}`}
+                    >
+                      <option value="male">Boys / Men</option>
+                      <option value="female">Girls / Women</option>
+                    </select>
+                    <select
+                      value={trialAssignDivision}
+                      onChange={(e) => {
+                        setTrialAssignDivision(e.target.value as AgeDivision);
+                        setTrialAssignAthleteIds([]);
+                      }}
+                      className={`rounded-xl px-2.5 py-2 text-xs font-bold ${inputCls}`}
+                    >
+                      {AGE_DIVISIONS.map((d) => (
+                        <option key={`ta-div-${d.id}`} value={d.id}>
+                          {d.label}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={trialAssignEventId}
+                      onChange={(e) => setTrialAssignEventId(e.target.value)}
+                      className={`rounded-xl px-2.5 py-2 text-xs font-bold ${inputCls}`}
+                    >
+                      {trialAssignCompatibleEvents.map((evt) => (
+                        <option key={`ta-evt-${evt.id}`} value={evt.id}>
+                          {getTrialEventDisplayName(evt)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {trialAssignGroupAthletes.length === 0 ? (
+                    <div className={`text-xs py-2 ${mutedTextCls}`}>
+                      No athletes in {COMPETITION_GROUPS_INFO[trialAssignCategory].label} yet.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-[11px] font-bold">
+                        <span>
+                          {COMPETITION_GROUPS_INFO[trialAssignCategory].label} ({trialAssignGroupAthletes.length})
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTrialAssignAthleteIds(trialAssignGroupAthletes.map((a) => a.id))
+                            }
+                            className="text-sky-400 hover:text-sky-300 cursor-pointer"
+                          >
+                            Select All
+                          </button>
+                          {trialAssignAthleteIds.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setTrialAssignAthleteIds([])}
+                              className="text-slate-400 hover:text-white cursor-pointer"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto">
+                        {trialAssignGroupAthletes.map((ath) => {
+                          const checked = trialAssignAthleteIds.includes(ath.id);
+                          const alreadyInEvent = ath.selectedEventIds.includes(trialAssignEventId);
+                          return (
+                            <label
+                              key={`ta-ath-${ath.id}`}
+                              className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${
+                                checked
+                                  ? 'bg-emerald-500/15 border-emerald-500/40'
+                                  : isLight
+                                    ? 'bg-white border-slate-200'
+                                    : 'bg-slate-900 border-slate-800'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() =>
+                                    setTrialAssignAthleteIds((prev) =>
+                                      prev.includes(ath.id)
+                                        ? prev.filter((id) => id !== ath.id)
+                                        : [...prev, ath.id]
+                                    )
+                                  }
+                                  className="rounded accent-emerald-500"
+                                />
+                                <span className="font-bold truncate">{ath.fullName}</span>
+                              </span>
+                              {alreadyInEvent && (
+                                <span className="text-[10px] font-bold text-emerald-400 shrink-0">
+                                  In Event
+                                </span>
+                              )}
+                            </label>
+                          );
+                        })}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={trialAssignAthleteIds.length === 0}
+                        onClick={handleStartTrialForSelected}
+                        className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-40"
+                      >
+                        Add {trialAssignAthleteIds.length} Selected Athlete(s) to Trial &amp; Open Sheet
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             {!resolvedScoreSheet ? (
-              <div className={`py-12 text-center text-sm ${mutedTextCls}`}>
-                Select or register an event trial sheet on the left to record marks.
+              <div className={`py-8 text-center text-sm ${mutedTextCls}`}>
+                Select or add athletes to an event sheet above to record marks.
               </div>
             ) : (
               <>
@@ -2175,11 +2956,10 @@ export function EventTrialsWorkspace({
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase ${
-                          resolvedScoreSheet.sex === 'female'
-                            ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                            : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-                        }`}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase ${resolvedScoreSheet.sex === 'female'
+                          ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                          : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                          }`}
                       >
                         {resolvedScoreSheet.categoryLabel}
                       </span>
@@ -2265,8 +3045,8 @@ export function EventTrialsWorkspace({
                   Enter marks below ({resolvedScoreSheet.unit === 'seconds'
                     ? 'e.g. 11.24 or 1:54.30 — lower ranks #1'
                     : resolvedScoreSheet.unit === 'meters'
-                    ? 'meters — higher ranks #1, ties broken by 2nd best'
-                    : 'total cumulative points — higher ranks #1'}). Use{' '}
+                      ? 'meters — higher ranks #1, ties broken by 2nd best'
+                      : 'total cumulative points — higher ranks #1'}). Use{' '}
                   <strong>+ Attempt</strong> on any athlete (or <strong>Enable Multi-Attempts</strong> above) to add unlimited extra attempts on any event.
                 </p>
 
@@ -2300,8 +3080,8 @@ export function EventTrialsWorkspace({
                         ? resolvedScoreSheet.unit === 'points'
                           ? String(Math.round(row.bestMark))
                           : resolvedScoreSheet.unit === 'seconds' && row.bestMark >= 60
-                          ? formatTrialMark(row.bestMark, 'seconds', 'OK')
-                          : String(row.bestMark)
+                            ? formatTrialMark(row.bestMark, 'seconds', 'OK')
+                            : String(row.bestMark)
                         : '';
 
                     const displayMarkVal =
@@ -2310,8 +3090,8 @@ export function EventTrialsWorkspace({
                       draft.wind !== undefined
                         ? draft.wind
                         : row.entry?.windMps !== undefined
-                        ? String(row.entry.windMps)
-                        : '';
+                          ? String(row.entry.windMps)
+                          : '';
 
                     // Live preview WA points even from unsaved draft if valid
                     const previewNumeric =
@@ -2321,12 +3101,12 @@ export function EventTrialsWorkspace({
                     const previewEval =
                       previewNumeric && row.status === 'OK'
                         ? evaluateCategoryPerformance(
-                            resolvedScoreSheet.eventCode,
-                            previewNumeric,
-                            resolvedScoreSheet.competitionCategory,
-                            row.windMps,
-                            row.timingMethod || 'FAT'
-                          )
+                          resolvedScoreSheet.eventCode,
+                          previewNumeric,
+                          resolvedScoreSheet.competitionCategory,
+                          row.windMps,
+                          row.timingMethod || 'FAT'
+                        )
                         : undefined;
 
                     const canEditMark = row.status === 'OK' || row.status === 'DQ';
@@ -2468,38 +3248,36 @@ export function EventTrialsWorkspace({
                     return (
                       <div
                         key={row.athlete.id}
-                        className={`rounded-2xl sm:rounded-xl border p-3.5 sm:p-3 flex flex-col gap-3 sm:gap-2.5 transition-colors ${
-                          isFlashed
-                            ? 'bg-emerald-500/20 border-emerald-400'
-                            : row.rank === 1
+                        className={`rounded-2xl sm:rounded-xl border p-3.5 sm:p-3 flex flex-col gap-3 sm:gap-2.5 transition-colors ${isFlashed
+                          ? 'bg-emerald-500/20 border-emerald-400'
+                          : row.rank === 1
                             ? isLight
                               ? 'bg-amber-50 border-amber-300'
                               : 'bg-amber-500/10 border-amber-500/40'
                             : isLight
-                            ? 'bg-slate-50 border-slate-200'
-                            : 'bg-slate-950/70 border-slate-800'
-                        }`}
+                              ? 'bg-slate-50 border-slate-200'
+                              : 'bg-slate-950/70 border-slate-800'
+                          }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
                             <span
-                              className={`min-w-[2.5rem] text-center px-2 py-1 rounded-lg text-xs font-black ${
-                                row.rank === 1
-                                  ? 'bg-amber-400 text-slate-950'
-                                  : row.rank === 2
+                              className={`min-w-[2.5rem] text-center px-2 py-1 rounded-lg text-xs font-black ${row.rank === 1
+                                ? 'bg-amber-400 text-slate-950'
+                                : row.rank === 2
                                   ? 'bg-slate-300 text-slate-900'
                                   : row.rank === 3
-                                  ? 'bg-orange-400 text-slate-950'
-                                  : row.rank !== null
-                                  ? 'bg-slate-800 text-slate-100'
-                                  : 'bg-slate-800/60 text-slate-400'
-                              }`}
+                                    ? 'bg-orange-400 text-slate-950'
+                                    : row.rank !== null
+                                      ? 'bg-slate-800 text-slate-100'
+                                      : 'bg-slate-800/60 text-slate-400'
+                                }`}
                             >
                               {row.rank !== null ? `#${row.rankDisplay}` : row.rankDisplay}
                             </span>
-                            {row.athlete.bibNumber?.trim() && (
+                            {row.athlete.dateOfBirth?.trim() && (
                               <span className="font-mono text-xs font-bold text-amber-400">
-                                #{row.athlete.bibNumber}
+                                DOB: {row.athlete.dateOfBirth}
                               </span>
                             )}
                             <span className="font-extrabold text-sm sm:text-sm truncate">
@@ -2554,12 +3332,12 @@ export function EventTrialsWorkspace({
                                   slotDraftStr !== undefined
                                     ? slotDraftStr
                                     : attVal != null
-                                    ? resolvedScoreSheet.unit === 'points'
-                                      ? String(Math.round(attVal))
-                                      : resolvedScoreSheet.unit === 'seconds' && attVal >= 60
-                                      ? formatTrialMark(attVal, 'seconds', 'OK')
-                                      : String(attVal)
-                                    : '';
+                                      ? resolvedScoreSheet.unit === 'points'
+                                        ? String(Math.round(attVal))
+                                        : resolvedScoreSheet.unit === 'seconds' && attVal >= 60
+                                          ? formatTrialMark(attVal, 'seconds', 'OK')
+                                          : String(attVal)
+                                      : '';
 
                                 return (
                                   <div key={`att-slot-${idx}`} className="col-span-1 sm:col-span-3">
@@ -2569,8 +3347,8 @@ export function EventTrialsWorkspace({
                                         {resolvedScoreSheet.unit === 'seconds'
                                           ? 's'
                                           : isField
-                                          ? 'm'
-                                          : 'pts'}
+                                            ? 'm'
+                                            : 'pts'}
                                         )
                                       </label>
                                       {idx === slotCount - 1 && slotCount > sheetMinSlots && (
@@ -2613,8 +3391,8 @@ export function EventTrialsWorkspace({
                                           resolvedScoreSheet.unit === 'seconds'
                                             ? 'sec'
                                             : isField
-                                            ? 'm'
-                                            : 'pts'
+                                              ? 'm'
+                                              : 'pts'
                                         }
                                         className={`flex-1 min-w-0 px-2.5 min-h-[44px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-mono font-bold ${inputCls} disabled:opacity-40`}
                                       />
@@ -2640,10 +3418,10 @@ export function EventTrialsWorkspace({
                                     ? 'Time Recorded (DQ)'
                                     : 'Time (sec or MM:SS.xx)'
                                   : isField
-                                  ? row.status === 'DQ'
-                                    ? 'Mark Recorded (DQ)'
-                                    : 'Best Mark (m)'
-                                  : 'Total Points'}
+                                    ? row.status === 'DQ'
+                                      ? 'Mark Recorded (DQ)'
+                                      : 'Best Mark (m)'
+                                    : 'Total Points'}
                               </label>
                               <div className="flex items-stretch gap-1.5">
                                 <input
@@ -2667,8 +3445,8 @@ export function EventTrialsWorkspace({
                                     resolvedScoreSheet.unit === 'seconds'
                                       ? 'e.g. 11.12'
                                       : isField
-                                      ? 'e.g. 6.45'
-                                      : 'e.g. 1450'
+                                        ? 'e.g. 6.45'
+                                        : 'e.g. 1450'
                                   }
                                   className={`flex-1 min-w-0 px-3 min-h-[46px] sm:min-h-0 sm:py-1.5 rounded-xl sm:rounded-lg text-base sm:text-xs font-mono font-black ${inputCls} disabled:opacity-40`}
                                 />
@@ -2724,7 +3502,6 @@ export function EventTrialsWorkspace({
                               >
                                 <option value="FAT">FAT (Auto)</option>
                                 <option value="hand">Hand Timed</option>
-                                <option value="transponder">Transp.</option>
                               </select>
                             </div>
                           )}
@@ -2771,31 +3548,72 @@ export function EventTrialsWorkspace({
               <div>
                 <h3 className="text-sm sm:text-base font-black flex items-center gap-2">
                   <FileSpreadsheet className="w-4 h-4 text-amber-400" />
-                  Official Group-Wise Ranked Result Pages (1 Page = 1 Event + 1 Age Group)
+                  {resultsReportMode === 'events'
+                    ? 'Official Group-Wise Ranked Result Pages (1 Page = 1 Event + 1 Age Group)'
+                    : 'Athlete Multi-Event Performance & Official Points Report'}
                 </h3>
                 <p className={`text-[11px] ${mutedTextCls}`}>
-                  Every sheet contains ONLY athletes in that Age Group who registered for that exact event, automatically sorted Rank #1 to Last Performer.
+                  {resultsReportMode === 'events'
+                    ? 'Every sheet contains ONLY athletes in that Age Group who registered for that exact event, automatically sorted Rank #1 to Last Performer.'
+                    : 'Side-by-side view of each athlete’s performances across all their events with official WA / AFI points and total points.'}
                 </p>
               </div>
 
               <div className="grid grid-cols-2 sm:flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setResultsViewMode((m) => (m === 'stacked' ? 'single' : 'stacked'))
-                  }
-                  className={`px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
-                    isLight
+                <div className="col-span-2 inline-flex rounded-xl border border-slate-700 bg-slate-950/60 p-0.5 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setResultsReportMode('events')}
+                    className={`px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                      resultsReportMode === 'events'
+                        ? 'bg-amber-400 text-slate-950 font-black'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Event-Wise Sheets
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setResultsReportMode('athlete-summary')}
+                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                      resultsReportMode === 'athlete-summary'
+                        ? 'bg-emerald-400 text-slate-950 font-black'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Award className="w-3.5 h-3.5" />
+                    Athlete Points Matrix
+                  </button>
+                </div>
+
+                {resultsReportMode === 'events' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setResultsViewMode((m) => (m === 'stacked' ? 'single' : 'stacked'))
+                    }
+                    className={`px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${isLight
                       ? 'border-slate-300 bg-white text-slate-800'
                       : 'border-slate-700 bg-slate-800 text-slate-100'
-                  }`}
-                >
-                  {resultsViewMode === 'stacked' ? 'Mode: All Pages' : 'Mode: 1 Page'}
-                </button>
+                      }`}
+                  >
+                    {resultsViewMode === 'stacked' ? 'Mode: All Pages' : 'Mode: 1 Page'}
+                  </button>
+                )}
                 <button
                   type="button"
-                  disabled={filteredResultSheets.length === 0}
-                  onClick={() => onOpenPrintModal(activeMeet, allRankedSheets, null)}
+                  disabled={
+                    resultsReportMode === 'events'
+                      ? filteredResultSheets.length === 0
+                      : filteredSummarySheets.length === 0
+                  }
+                  onClick={() => {
+                    if (resultsReportMode === 'events') {
+                      onOpenPrintModal(activeMeet, allRankedSheets, null);
+                    } else {
+                      setIsSummaryPrintOpen(true);
+                    }
+                  }}
                   className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-40"
                 >
                   <Printer className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
@@ -2828,15 +3646,14 @@ export function EventTrialsWorkspace({
                     key={sec}
                     type="button"
                     onClick={() => setResultsSectionFilter(sec)}
-                    className={`min-h-[38px] sm:min-h-0 px-2.5 sm:py-1 rounded-lg cursor-pointer transition-colors ${
-                      resultsSectionFilter === sec
-                        ? sec === 'female'
-                          ? 'bg-rose-600 text-white'
-                          : sec === 'male'
+                    className={`min-h-[38px] sm:min-h-0 px-2.5 sm:py-1 rounded-lg cursor-pointer transition-colors ${resultsSectionFilter === sec
+                      ? sec === 'female'
+                        ? 'bg-rose-600 text-white'
+                        : sec === 'male'
                           ? 'bg-indigo-600 text-white'
                           : 'bg-amber-400 text-slate-950'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
+                      : 'text-slate-400 hover:text-white'
+                      }`}
                   >
                     {label}
                   </button>
@@ -2916,13 +3733,12 @@ export function EventTrialsWorkspace({
                       key={s.sheetKey}
                       type="button"
                       onClick={() => setFocusedResultSheetKey(s.sheetKey)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
-                        resolvedFocusedResultSheet?.sheetKey === s.sheetKey
-                          ? 'bg-amber-400 text-slate-950 border-amber-300 font-black'
-                          : s.sex === 'female'
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${resolvedFocusedResultSheet?.sheetKey === s.sheetKey
+                        ? 'bg-amber-400 text-slate-950 border-amber-300 font-black'
+                        : s.sex === 'female'
                           ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
                           : 'bg-indigo-500/10 border-indigo-500/30 text-indigo-300'
-                      }`}
+                        }`}
                     >
                       {s.categoryShortLabel} — {s.eventName} ({s.rows.length})
                     </button>
@@ -2932,7 +3748,32 @@ export function EventTrialsWorkspace({
             )}
           </div>
 
-          {filteredResultSheets.length === 0 ? (
+          {resultsReportMode === 'athlete-summary' ? (
+            filteredSummarySheets.length === 0 ? (
+              <div className={`rounded-2xl p-10 text-center space-y-2 ${cardCls}`}>
+                <Award className="w-8 h-8 mx-auto text-emerald-400 opacity-80" />
+                <h4 className="font-black text-base">No Multi-Event Athlete Summary Yet</h4>
+                <p className={`text-xs max-w-md mx-auto ${mutedTextCls}`}>
+                  Assign trial events to athletes and record their marks to view the side-by-side multi-event performance &amp; official points matrix.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {filteredSummarySheets.map((sheet, idx) => (
+                  <TrialAthleteSummaryCard
+                    key={sheet.sheetKey}
+                    sheet={sheet}
+                    meet={activeMeet}
+                    clubName={clubName}
+                    pageNumber={idx + 1}
+                    totalPages={filteredSummarySheets.length}
+                    onExportCsv={handleExportSummaryCsv}
+                    onPrintSummary={() => setIsSummaryPrintOpen(true)}
+                  />
+                ))}
+              </div>
+            )
+          ) : filteredResultSheets.length === 0 ? (
             <div className={`rounded-2xl p-10 text-center space-y-2 ${cardCls}`}>
               <ListOrdered className="w-8 h-8 mx-auto text-amber-400 opacity-80" />
               <h4 className="font-black text-base">No Ranked Result Sheets Yet</h4>
@@ -2978,24 +3819,71 @@ export function EventTrialsWorkspace({
         </div>
       )}
 
+      {/* Printable Multi-Event Athlete Summary Modal */}
+      {isSummaryPrintOpen && (
+        <div className="printable-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-1 sm:p-4 overflow-y-auto w-full max-w-full">
+          <div className="printable-modal-card bg-slate-100 rounded-xl sm:rounded-2xl shadow-2xl max-w-6xl w-full border border-slate-300 overflow-hidden my-1 sm:my-4 max-h-[96vh] sm:max-h-[92vh] flex flex-col">
+            <div className="bg-slate-900 text-white px-4 sm:px-6 py-3 flex items-center justify-between gap-2 no-print shrink-0 border-b border-slate-800">
+              <div className="min-w-0">
+                <h3 className="font-bold text-xs sm:text-sm text-white truncate">
+                  Multi-Event Athlete Points Summary — Print Preview
+                </h3>
+                <p className="text-[11px] text-slate-400 truncate">
+                  {activeMeet.name} • {filteredSummarySheets.length} Page(s)
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  Print / PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSummaryPrintOpen(false)}
+                  aria-label="Close summary print preview"
+                  className="p-2 rounded-xl text-slate-300 hover:text-white bg-slate-800 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+            <div className="printable-scroll-body overflow-y-auto p-3 sm:p-6 space-y-6 print:space-y-0 bg-slate-200/90 print:bg-white">
+              {filteredSummarySheets.map((sheet, idx) => (
+                <TrialAthleteSummaryCard
+                  key={sheet.sheetKey}
+                  sheet={sheet}
+                  meet={activeMeet}
+                  clubName={clubName}
+                  pageNumber={idx + 1}
+                  totalPages={filteredSummarySheets.length}
+                  forPrint
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Mobile Sticky Bottom Thumb Dock (md:hidden no-print) */}
       <div
-        className={`md:hidden no-print fixed bottom-3 inset-x-3 z-40 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl grid grid-cols-3 gap-1 ${
-          isLight
-            ? 'bg-white/95 border-slate-300 text-slate-800'
-            : 'bg-slate-950/95 border-slate-700/80 text-white'
-        }`}
+        className={`md:hidden no-print fixed bottom-3 inset-x-3 z-40 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl grid grid-cols-3 gap-1 ${isLight
+          ? 'bg-white/95 border-slate-300 text-slate-800'
+          : 'bg-slate-950/95 border-slate-700/80 text-white'
+          }`}
       >
         <button
           type="button"
           onClick={() => setSubView('register')}
-          className={`flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-black transition-all cursor-pointer active:scale-95 ${
-            subView === 'register'
-              ? 'bg-amber-400 text-slate-950'
-              : isLight
+          className={`flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-black transition-all cursor-pointer active:scale-95 ${subView === 'register'
+            ? 'bg-amber-400 text-slate-950'
+            : isLight
               ? 'text-slate-600'
               : 'text-slate-300'
-          }`}
+            }`}
         >
           <UserPlus className="w-4 h-4 mb-0.5" />
           Roster ({meetAthletes.length})
@@ -3003,13 +3891,12 @@ export function EventTrialsWorkspace({
         <button
           type="button"
           onClick={() => setSubView('score')}
-          className={`flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-black transition-all cursor-pointer active:scale-95 ${
-            subView === 'score'
-              ? 'bg-amber-400 text-slate-950'
-              : isLight
+          className={`flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-black transition-all cursor-pointer active:scale-95 ${subView === 'score'
+            ? 'bg-amber-400 text-slate-950'
+            : isLight
               ? 'text-slate-600'
               : 'text-slate-300'
-          }`}
+            }`}
         >
           <ClipboardList className="w-4 h-4 mb-0.5" />
           Enter Scores
@@ -3017,13 +3904,12 @@ export function EventTrialsWorkspace({
         <button
           type="button"
           onClick={() => setSubView('results')}
-          className={`flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-black transition-all cursor-pointer active:scale-95 ${
-            subView === 'results'
-              ? 'bg-amber-400 text-slate-950'
-              : isLight
+          className={`flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-black transition-all cursor-pointer active:scale-95 ${subView === 'results'
+            ? 'bg-amber-400 text-slate-950'
+            : isLight
               ? 'text-slate-600'
               : 'text-slate-300'
-          }`}
+            }`}
         >
           <ListOrdered className="w-4 h-4 mb-0.5" />
           Results ({allRankedSheets.length})

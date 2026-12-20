@@ -5,6 +5,9 @@ import {
 } from '@/types/athlete';
 import { AthleticsEventDefinition } from '@/types/athletics';
 import {
+  AthleteMultiEventSummaryRow,
+  AthleteMultiEventSummarySheet,
+  AthleteSummaryEventCell,
   RankedTrialRow,
   RankedTrialSheet,
   TrialAthleteEntry,
@@ -237,9 +240,8 @@ export function rankTrialSheetEntries(
   if (resolvedParams?.implementSpec) {
     headerSpecLabel = resolvedParams.implementSpec;
   } else if (resolvedParams?.hurdleHeightM !== undefined) {
-    headerSpecLabel = `${resolvedParams.hurdleHeightM} m Hurdle Height${
-      resolvedParams.hurdleSpacing ? ` · ${resolvedParams.hurdleSpacing}` : ''
-    }`;
+    headerSpecLabel = `${resolvedParams.hurdleHeightM} m Hurdle Height${resolvedParams.hurdleSpacing ? ` · ${resolvedParams.hurdleSpacing}` : ''
+      }`;
   } else if (resolvedParams?.implementWeightKg !== undefined) {
     headerSpecLabel = `${resolvedParams.implementWeightKg} kg Implement`;
   }
@@ -460,9 +462,8 @@ export function buildGroupWiseEventSheets(
       if (resolvedParams?.implementSpec) {
         implementOrHurdleLabel = resolvedParams.implementSpec;
       } else if (resolvedParams?.hurdleHeightM !== undefined) {
-        implementOrHurdleLabel = `${resolvedParams.hurdleHeightM} m Hurdles${
-          resolvedParams.hurdleSpacing ? ` (${resolvedParams.hurdleSpacing})` : ''
-        }`;
+        implementOrHurdleLabel = `${resolvedParams.hurdleHeightM} m Hurdles${resolvedParams.hurdleSpacing ? ` (${resolvedParams.hurdleSpacing})` : ''
+          }`;
       } else if (resolvedParams?.implementWeightKg !== undefined) {
         implementOrHurdleLabel = `${resolvedParams.implementWeightKg} kg Implement`;
       }
@@ -522,7 +523,7 @@ export function exportTrialSheetToCsv(sheet: RankedTrialSheet, meet?: TrialMeet)
   );
   lines.push('');
 
-  const hasBibColumn = sheet.rows.some((r) => Boolean(r.athlete.bibNumber?.trim()));
+  const hasDobColumn = sheet.rows.some((r) => Boolean(r.athlete.dateOfBirth?.trim()));
   const hasClubColumn = sheet.rows.some((r) => Boolean(resolveDisplayClub(r.athlete.clubOrSquad)));
   const hasWindValues =
     sheet.isWindApplicable && sheet.rows.some((r) => r.windMps !== undefined);
@@ -534,7 +535,7 @@ export function exportTrialSheetToCsv(sheet: RankedTrialSheet, meet?: TrialMeet)
 
   const headers = [
     'Rank',
-    ...(hasBibColumn ? ['Bib / Chest No.'] : []),
+    ...(hasDobColumn ? ['DOB'] : []),
     'Athlete Name',
     ...(hasClubColumn ? ['Club / Squad'] : []),
     'Age Group',
@@ -555,7 +556,7 @@ export function exportTrialSheetToCsv(sheet: RankedTrialSheet, meet?: TrialMeet)
     const clubVal = resolveDisplayClub(row.athlete.clubOrSquad);
     const base = [
       row.rankDisplay,
-      ...(hasBibColumn ? [row.athlete.bibNumber || ''] : []),
+      ...(hasDobColumn ? [row.athlete.dateOfBirth || ''] : []),
       row.athlete.fullName,
       ...(hasClubColumn ? [clubVal] : []),
       sheet.categoryLabel,
@@ -576,4 +577,164 @@ export function exportTrialSheetToCsv(sheet: RankedTrialSheet, meet?: TrialMeet)
 
 export function exportAllTrialSheetsToCsv(sheets: RankedTrialSheet[], meet?: TrialMeet): string {
   return sheets.map((s) => exportTrialSheetToCsv(s, meet)).join('\r\n\r\n');
+}
+
+/**
+ * Builds one side-by-side Athlete Multi-Event Performance & Official Points summary sheet
+ * per Age Group + Section (Boys/Men vs Girls/Women).
+ */
+export function buildAthleteMultiEventSummaries(
+  athletes: TrialAthleteEntry[],
+  rankedSheets: RankedTrialSheet[]
+): AthleteMultiEventSummarySheet[] {
+  const orderedCategories: CompetitionGroupCategory[] = [
+    ...BOYS_MEN_GROUP_ORDER,
+    ...GIRLS_WOMEN_GROUP_ORDER,
+  ];
+  const summaries: AthleteMultiEventSummarySheet[] = [];
+
+  for (const cat of orderedCategories) {
+    const groupAthletes = athletes.filter((a) => a.competitionCategory === cat);
+    if (groupAthletes.length === 0) continue;
+
+    const groupSheets = rankedSheets.filter((s) => s.competitionCategory === cat);
+    if (groupSheets.length === 0) continue;
+
+    const events = groupSheets.map((s) => ({
+      eventId: s.eventId,
+      eventCode: s.eventCode,
+      eventName: s.eventName,
+    }));
+
+    const rowsUnsorted = groupAthletes
+      .filter((a) => a.selectedEventIds.length > 0)
+      .map((ath) => {
+        const cellsByEventId: Record<string, AthleteSummaryEventCell> = {};
+        let eventsScoredCount = 0;
+        let totalOfficialPoints = 0;
+
+        for (const sheet of groupSheets) {
+          const matchRow = sheet.rows.find((r) => r.athlete.id === ath.id);
+          if (!matchRow) continue;
+          const pts = matchRow.waPoints ?? 0;
+          if (matchRow.status === 'OK' && matchRow.bestMark !== undefined) {
+            eventsScoredCount++;
+            totalOfficialPoints += pts;
+          }
+          cellsByEventId[sheet.eventId] = {
+            eventId: sheet.eventId,
+            eventCode: sheet.eventCode,
+            eventName: sheet.eventName,
+            bestMarkFormatted: matchRow.bestMarkFormatted,
+            rankDisplay: matchRow.rankDisplay,
+            status: matchRow.status,
+            waPoints: matchRow.waPoints,
+          };
+        }
+
+        return {
+          athlete: ath,
+          cellsByEventId,
+          eventsEnteredCount: Object.keys(cellsByEventId).length,
+          eventsScoredCount,
+          totalOfficialPoints,
+        };
+      })
+      .filter((r) => r.eventsEnteredCount > 0);
+
+    if (rowsUnsorted.length === 0) continue;
+
+    rowsUnsorted.sort((a, b) => {
+      if (b.totalOfficialPoints !== a.totalOfficialPoints) {
+        return b.totalOfficialPoints - a.totalOfficialPoints;
+      }
+      if (b.eventsScoredCount !== a.eventsScoredCount) {
+        return b.eventsScoredCount - a.eventsScoredCount;
+      }
+      return a.athlete.fullName.localeCompare(b.athlete.fullName);
+    });
+
+    const rows: AthleteMultiEventSummaryRow[] = rowsUnsorted.map((r, idx) => ({
+      rank: idx + 1,
+      ...r,
+    }));
+
+    const meta = COMPETITION_GROUPS_INFO[cat];
+    summaries.push({
+      sheetKey: `summary::${cat}`,
+      meetId: groupAthletes[0].meetId,
+      competitionCategory: cat,
+      categoryLabel: meta.label,
+      categoryShortLabel: meta.shortLabel,
+      sex: meta.sex,
+      ageDivision: meta.division,
+      events,
+      rows,
+    });
+  }
+
+  return summaries;
+}
+
+export function exportAthleteMultiEventSummaryToCsv(
+  sheet: AthleteMultiEventSummarySheet,
+  meet?: TrialMeet
+): string {
+  const lines: string[] = [];
+  lines.push(
+    [
+      escapeCsvCell(meet?.name || 'Event Selection Trials'),
+      escapeCsvCell(meet?.venue || ''),
+      escapeCsvCell(meet?.date || ''),
+    ].join(',')
+  );
+  lines.push(
+    [
+      escapeCsvCell(`Age Group: ${sheet.categoryLabel}`),
+      escapeCsvCell('Multi-Event Athlete Performance & Official Points Summary'),
+    ].join(',')
+  );
+  lines.push('');
+
+  const hasDob = sheet.rows.some((r) => Boolean(r.athlete.dateOfBirth?.trim()));
+  const hasClub = sheet.rows.some((r) => Boolean(resolveDisplayClub(r.athlete.clubOrSquad)));
+  const eventHeaders = sheet.events.flatMap((e) => [
+    `${e.eventName} (Mark)`,
+    `${e.eventName} (Pts)`,
+  ]);
+
+  const headers = [
+    'Rank',
+    ...(hasDob ? ['DOB'] : []),
+    'Athlete Name',
+    ...(hasClub ? ['Club / Squad'] : []),
+    ...eventHeaders,
+    'Events',
+    'Total Official Points',
+  ];
+  lines.push(headers.map(escapeCsvCell).join(','));
+
+  for (const row of sheet.rows) {
+    const clubVal = resolveDisplayClub(row.athlete.clubOrSquad);
+    const eventCells = sheet.events.flatMap((e) => {
+      const cell = row.cellsByEventId[e.eventId];
+      if (!cell) return ['', ''];
+      return [
+        cell.bestMarkFormatted,
+        cell.waPoints !== undefined ? String(cell.waPoints) : '',
+      ];
+    });
+    const base = [
+      row.rank,
+      ...(hasDob ? [row.athlete.dateOfBirth || ''] : []),
+      row.athlete.fullName,
+      ...(hasClub ? [clubVal] : []),
+      ...eventCells,
+      row.eventsEnteredCount,
+      row.totalOfficialPoints,
+    ];
+    lines.push(base.map(escapeCsvCell).join(','));
+  }
+
+  return lines.join('\r\n');
 }

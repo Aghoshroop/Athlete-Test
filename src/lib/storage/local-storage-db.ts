@@ -121,7 +121,7 @@ class LocalStorageDB {
     this.autoSyncTimer = setTimeout(() => {
       this.autoSyncTimer = null;
       this.hasPendingAutoSync = false;
-      this.syncToCloud(email, activeCoach, { keepalive: true }).catch(() => { });
+      this.syncToCloud(email, activeCoach, { keepalive: false }).catch(() => { });
     }, delayMs);
   }
 
@@ -1123,11 +1123,14 @@ class LocalStorageDB {
 
     try {
       const payload = this.getBackupPayload(email, customCoachName);
+      const bodyStr = JSON.stringify({ email, payload });
+      // Browsers reject fetch(..., { keepalive: true }) with TypeError: Failed to fetch when body >= 64 KiB
+      const canUseKeepalive = Boolean(options?.keepalive) && bodyStr.length < 60_000;
       const res = await fetch('/api/cloud-sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        keepalive: Boolean(options?.keepalive),
-        body: JSON.stringify({ email, payload }),
+        keepalive: canUseKeepalive,
+        body: bodyStr,
       });
       const data: CloudSyncResponse = await res.json();
       if (res.status === 403 || data.suspended) {
@@ -1171,13 +1174,14 @@ class LocalStorageDB {
         message: data.message || 'Sync failed.',
       });
       return { success: false, message: data.message || 'Sync failed.' };
-    } catch (e: any) {
-      console.error('Cloud sync exception:', e);
+    } catch (e: unknown) {
+      const errMsg = e instanceof Error ? e.message : 'Network error during cloud sync.';
+      console.warn('Cloud sync network warning:', errMsg);
       this.emitSyncStatus('error', {
         email: email.toLowerCase().trim(),
-        message: e?.message || 'Network error during cloud sync.',
+        message: errMsg,
       });
-      return { success: false, message: e?.message || 'Network error during cloud sync.' };
+      return { success: false, message: errMsg };
     }
   }
 

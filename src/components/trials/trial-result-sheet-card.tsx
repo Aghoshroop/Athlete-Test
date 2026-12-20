@@ -40,7 +40,7 @@ export function TrialResultSheetCard({
     ...sheet.rows.map((r) => r.attemptsFormatted?.length ?? 0)
   );
   const showAttempts = maxAttempts > 0;
-  const showBib = sheet.rows.some((r) => Boolean(r.athlete.bibNumber?.trim()));
+  const showDob = sheet.rows.some((r) => Boolean(r.athlete.dateOfBirth?.trim()));
   const showClub = sheet.rows.some((r) => Boolean(resolveDisplayClub(r.athlete.clubOrSquad)));
   const showWind =
     sheet.isWindApplicable && sheet.rows.some((r) => r.windMps !== undefined);
@@ -53,11 +53,10 @@ export function TrialResultSheetCard({
 
   return (
     <article
-      className={`trial-result-page w-full max-w-[210mm] mx-auto bg-white text-slate-950 border border-slate-300 overflow-hidden ${
-        forPrint
-          ? 'shadow-none sm:shadow-md print:shadow-none print:border-none'
-          : 'rounded-2xl shadow-md'
-      }`}
+      className={`trial-result-page w-full max-w-[210mm] mx-auto bg-white text-slate-950 border border-slate-300 overflow-hidden ${forPrint
+        ? 'shadow-none sm:shadow-md print:shadow-none print:border-none'
+        : 'rounded-2xl shadow-md'
+        }`}
     >
       {/* Top Federation Color Rule */}
       <div className={`h-1.5 w-full ${accentBar}`} />
@@ -186,22 +185,21 @@ export function TrialResultSheetCard({
               const rankBadgeClass = isTop1
                 ? 'bg-amber-400 text-slate-950 border-amber-500'
                 : isTop2
-                ? 'bg-slate-300 text-slate-900 border-slate-400'
-                : isTop3
-                ? 'bg-orange-300 text-slate-950 border-orange-400'
-                : row.rank !== null
-                ? 'bg-slate-100 text-slate-800 border-slate-300'
-                : 'bg-rose-50 text-rose-700 border-rose-200';
+                  ? 'bg-slate-300 text-slate-900 border-slate-400'
+                  : isTop3
+                    ? 'bg-orange-300 text-slate-950 border-orange-400'
+                    : row.rank !== null
+                      ? 'bg-slate-100 text-slate-800 border-slate-300'
+                      : 'bg-rose-50 text-rose-700 border-rose-200';
               const cleanClub = resolveDisplayClub(row.athlete.clubOrSquad);
 
               return (
                 <div
                   key={`mobile-${row.athlete.id}`}
-                  className={`rounded-xl border p-3 flex items-center justify-between gap-3 ${
-                    isTop1
-                      ? 'bg-amber-50/70 border-amber-300'
-                      : 'bg-white border-slate-200'
-                  }`}
+                  className={`rounded-xl border p-3 flex items-center justify-between gap-3 ${isTop1
+                    ? 'bg-amber-50/70 border-amber-300'
+                    : 'bg-white border-slate-200'
+                    }`}
                 >
                   <div className="flex items-start gap-2.5 min-w-0">
                     <span
@@ -214,10 +212,10 @@ export function TrialResultSheetCard({
                       <div className="font-black text-sm text-slate-900 truncate">
                         {row.athlete.fullName}
                       </div>
-                      {(row.athlete.bibNumber?.trim() || cleanClub) && (
+                      {(row.athlete.dateOfBirth?.trim() || cleanClub) && (
                         <div className="text-[11px] font-semibold text-slate-500 truncate">
-                          {row.athlete.bibNumber?.trim() ? `Bib #${row.athlete.bibNumber}` : ''}
-                          {row.athlete.bibNumber?.trim() && cleanClub ? ' • ' : ''}
+                          {row.athlete.dateOfBirth?.trim() ? `DOB: ${row.athlete.dateOfBirth}` : ''}
+                          {row.athlete.dateOfBirth?.trim() && cleanClub ? ' • ' : ''}
                           {cleanClub}
                         </div>
                       )}
@@ -231,9 +229,8 @@ export function TrialResultSheetCard({
 
                   <div className="text-right shrink-0">
                     <div
-                      className={`font-mono font-black text-base tabular-nums ${
-                        row.status === 'DQ' ? 'text-rose-700' : 'text-slate-950'
-                      }`}
+                      className={`font-mono font-black text-base tabular-nums ${row.status === 'DQ' ? 'text-rose-700' : 'text-slate-950'
+                        }`}
                     >
                       {row.bestMarkFormatted}
                     </div>
@@ -259,9 +256,8 @@ export function TrialResultSheetCard({
 
         {/* Official Ranked A4 Table (Clean Championship Lines, Printed Always) */}
         <div
-          className={`overflow-x-auto border-y-2 ${accentRule} ${
-            forPrint ? 'block' : 'hidden sm:block print:block'
-          }`}
+          className={`overflow-x-auto border-y-2 ${accentRule} ${forPrint ? 'block' : 'hidden sm:block print:block'
+            }`}
         >
           <table className="w-full text-left border-collapse text-xs">
             <thead>
@@ -269,9 +265,9 @@ export function TrialResultSheetCard({
                 <th className="py-2.5 px-2.5 font-black uppercase tracking-wider w-14 text-center">
                   Rank
                 </th>
-                {showBib && (
-                  <th className="py-2.5 px-2.5 font-black uppercase tracking-wider w-20">
-                    Bib #
+                {showDob && (
+                  <th className="py-2.5 px-2.5 font-black uppercase tracking-wider w-24">
+                    DOB
                   </th>
                 )}
                 <th className="py-2.5 px-3 font-black uppercase tracking-wider">
@@ -294,8 +290,8 @@ export function TrialResultSheetCard({
                   {sheet.unit === 'seconds'
                     ? 'Time'
                     : sheet.unit === 'meters'
-                    ? 'Best Mark'
-                    : 'Points'}
+                      ? 'Best Mark'
+                      : 'Points'}
                 </th>
                 {showWind && (
                   <th className="py-2.5 px-2 font-bold uppercase tracking-wider text-center w-16">
@@ -322,12 +318,12 @@ export function TrialResultSheetCard({
                 const rankBadgeClass = isTop1
                   ? 'bg-amber-400 text-slate-950 border-amber-500'
                   : isTop2
-                  ? 'bg-slate-300 text-slate-900 border-slate-400'
-                  : isTop3
-                  ? 'bg-orange-300 text-slate-950 border-orange-400'
-                  : row.rank !== null
-                  ? 'text-slate-900 border-transparent'
-                  : 'bg-rose-50 text-rose-700 border-rose-200';
+                    ? 'bg-slate-300 text-slate-900 border-slate-400'
+                    : isTop3
+                      ? 'bg-orange-300 text-slate-950 border-orange-400'
+                      : row.rank !== null
+                        ? 'text-slate-900 border-transparent'
+                        : 'bg-rose-50 text-rose-700 border-rose-200';
 
                 return (
                   <tr key={row.athlete.id} className={rowBg}>
@@ -339,9 +335,9 @@ export function TrialResultSheetCard({
                         {row.rankDisplay}
                       </span>
                     </td>
-                    {showBib && (
-                      <td className="py-2.5 px-2.5 font-mono font-bold text-slate-700 tabular-nums">
-                        {row.athlete.bibNumber || '—'}
+                    {showDob && (
+                      <td className="py-2.5 px-2.5 font-mono font-bold text-slate-700 tabular-nums whitespace-nowrap">
+                        {row.athlete.dateOfBirth || '—'}
                       </td>
                     )}
                     <td className="py-2.5 px-3 font-extrabold text-slate-950 text-[13px]">
@@ -361,9 +357,8 @@ export function TrialResultSheetCard({
                       </td>
                     ))}
                     <td
-                      className={`py-2.5 px-3 text-right font-mono font-black text-sm tabular-nums ${
-                        row.status === 'DQ' ? 'text-rose-700' : 'text-slate-950'
-                      }`}
+                      className={`py-2.5 px-3 text-right font-mono font-black text-sm tabular-nums ${row.status === 'DQ' ? 'text-rose-700' : 'text-slate-950'
+                        }`}
                     >
                       {row.bestMarkFormatted}
                     </td>

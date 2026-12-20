@@ -22,7 +22,7 @@ export interface TrialMeet {
 export interface TrialAthleteEntry {
   id: string;
   meetId: string;
-  bibNumber?: string;
+  dateOfBirth?: string;
   fullName: string;
   ageDivision: AgeDivision;
   sex: SexGroup;
@@ -99,6 +99,41 @@ export interface RankedTrialSheet {
   totalRegistered: number;
   scoredCount: number;
   rows: RankedTrialRow[];
+}
+
+export interface AthleteSummaryEventCell {
+  eventId: string;
+  eventCode: string;
+  eventName: string;
+  bestMarkFormatted: string;
+  rankDisplay: string;
+  status: TrialPerformanceStatus;
+  waPoints?: number;
+}
+
+export interface AthleteMultiEventSummaryRow {
+  rank: number;
+  athlete: TrialAthleteEntry;
+  cellsByEventId: Record<string, AthleteSummaryEventCell>;
+  eventsEnteredCount: number;
+  eventsScoredCount: number;
+  totalOfficialPoints: number;
+}
+
+export interface AthleteMultiEventSummarySheet {
+  sheetKey: string;
+  meetId: string;
+  competitionCategory: CompetitionGroupCategory;
+  categoryLabel: string;
+  categoryShortLabel: string;
+  sex: SexGroup;
+  ageDivision: AgeDivision;
+  events: Array<{
+    eventId: string;
+    eventCode: string;
+    eventName: string;
+  }>;
+  rows: AthleteMultiEventSummaryRow[];
 }
 
 export interface TrialBackupData {
