@@ -111,6 +111,21 @@ export interface AthleteSummaryEventCell {
   waPoints?: number;
 }
 
+export interface TriathlonVariantRecommendation {
+  variant: 'Triathlon A' | 'Triathlon B' | 'Triathlon C';
+  thirdEventName: string;
+  thirdEventPoints: number;
+  triathlonTotalPoints: number;
+  eventsCount: number;
+  allVariantScores: Array<{
+    variant: 'Triathlon A' | 'Triathlon B' | 'Triathlon C';
+    thirdEventName: string;
+    totalPoints: number;
+    thirdEventPoints: number;
+    eventsCount: number;
+  }>;
+}
+
 export interface AthleteMultiEventSummaryRow {
   rank: number;
   athlete: TrialAthleteEntry;
@@ -118,6 +133,11 @@ export interface AthleteMultiEventSummaryRow {
   eventsEnteredCount: number;
   eventsScoredCount: number;
   totalOfficialPoints: number;
+  recommendedTriathlon?: TriathlonVariantRecommendation;
+  strongestEvent?: {
+    eventName: string;
+    points: number;
+  };
 }
 
 export interface AthleteMultiEventSummarySheet {

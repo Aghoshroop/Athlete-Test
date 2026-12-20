@@ -15,6 +15,7 @@ import {
   TrialMeet,
   TrialPerformanceEntry,
   TrialPerformanceStatus,
+  TriathlonVariantRecommendation,
 } from '@/types/trials';
 import { SEED_ATHLETICS_EVENTS } from '@/lib/data/seed-events';
 import {
@@ -632,12 +633,89 @@ export function buildAthleteMultiEventSummaries(
           };
         }
 
+        let strongestEvent: { eventName: string; points: number } | undefined;
+        const pointsByNormCode = new Map<string, { eventName: string; points: number }>();
+
+        for (const cell of Object.values(cellsByEventId)) {
+          if (cell.status !== 'OK' || !cell.waPoints || cell.waPoints <= 0) continue;
+          const norm = cell.eventCode.toLowerCase().replace(/\s+/g, '_').replace(/-/g, '_');
+          const prev = pointsByNormCode.get(norm);
+          if (!prev || cell.waPoints > prev.points) {
+            pointsByNormCode.set(norm, { eventName: cell.eventName, points: cell.waPoints });
+          }
+          if (!strongestEvent || cell.waPoints > strongestEvent.points) {
+            strongestEvent = { eventName: cell.eventName, points: cell.waPoints };
+          }
+        }
+
+        const pickBestLeg = (codes: string[]): { eventName: string; points: number } | undefined => {
+          let best: { eventName: string; points: number } | undefined;
+          for (const code of codes) {
+            const hit = pointsByNormCode.get(code);
+            if (hit && (!best || hit.points > best.points)) {
+              best = hit;
+            }
+          }
+          return best;
+        };
+
+        const sprintLeg = pickBestLeg(['60m', '50m', '100m']);
+        const jumpLeg = pickBestLeg(['long_jump_5m', 'long_jump']);
+        const legA = pickBestLeg(['high_jump']);
+        const legB = pickBestLeg(['back_throw_1kg', 'shot_put']);
+        const legC = pickBestLeg(['600m_trial', '800m']);
+
+        let recommendedTriathlon: TriathlonVariantRecommendation | undefined;
+        const variantDefs: Array<{
+          variant: 'Triathlon A' | 'Triathlon B' | 'Triathlon C';
+          fallbackLabel: string;
+          thirdLeg: { eventName: string; points: number } | undefined;
+        }> = [
+          { variant: 'Triathlon A', fallbackLabel: 'High Jump', thirdLeg: legA },
+          { variant: 'Triathlon B', fallbackLabel: 'Back Throw 1kg', thirdLeg: legB },
+          { variant: 'Triathlon C', fallbackLabel: '600m', thirdLeg: legC },
+        ];
+
+        const scoredVariants = variantDefs
+          .filter((v) => v.thirdLeg !== undefined)
+          .map((v) => {
+            const thirdPts = v.thirdLeg!.points;
+            const totalPoints = (sprintLeg?.points ?? 0) + (jumpLeg?.points ?? 0) + thirdPts;
+            const eventsCount =
+              (sprintLeg ? 1 : 0) + (jumpLeg ? 1 : 0) + (v.thirdLeg ? 1 : 0);
+            return {
+              variant: v.variant,
+              thirdEventName: v.thirdLeg!.eventName || v.fallbackLabel,
+              totalPoints,
+              thirdEventPoints: thirdPts,
+              eventsCount,
+            };
+          });
+
+        if (scoredVariants.length > 0) {
+          const sortedVariants = [...scoredVariants].sort((a, b) => {
+            if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+            return b.thirdEventPoints - a.thirdEventPoints;
+          });
+          const best = sortedVariants[0];
+          recommendedTriathlon = {
+            variant: best.variant,
+            thirdEventName: best.thirdEventName,
+            thirdEventPoints: best.thirdEventPoints,
+            triathlonTotalPoints: best.totalPoints,
+            eventsCount: best.eventsCount,
+            allVariantScores: sortedVariants,
+          };
+        }
+
         return {
           athlete: ath,
           cellsByEventId,
           eventsEnteredCount: Object.keys(cellsByEventId).length,
           eventsScoredCount,
           totalOfficialPoints,
+          recommendedTriathlon,
+          strongestEvent,
         };
       })
       .filter((r) => r.eventsEnteredCount > 0);
@@ -776,6 +854,7 @@ export function exportCombinedStandingsToCsv(
     'Athlete Name',
     ...(hasClub ? ['Club / Squad'] : []),
     'Events & Points Breakdown',
+    'Strongest Triathlon / Event',
     'Events Scored',
     'Total Combined Points',
   ];
@@ -793,12 +872,19 @@ export function exportCombinedStandingsToCsv(
       .filter(Boolean)
       .join(' | ');
 
+    const strengthLabel = row.recommendedTriathlon
+      ? `${row.recommendedTriathlon.variant} (${row.recommendedTriathlon.thirdEventName}: ${row.recommendedTriathlon.thirdEventPoints} pts | Total: ${row.recommendedTriathlon.triathlonTotalPoints} pts)`
+      : row.strongestEvent
+        ? `${row.strongestEvent.eventName} (${row.strongestEvent.points} pts)`
+        : '';
+
     const base = [
       row.rank,
       ...(hasDob ? [row.athlete.dateOfBirth || ''] : []),
       row.athlete.fullName,
       ...(hasClub ? [clubVal] : []),
       breakdown,
+      strengthLabel,
       `${row.eventsScoredCount}/${row.eventsEnteredCount}`,
       row.totalOfficialPoints,
     ];

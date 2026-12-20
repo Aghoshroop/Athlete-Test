@@ -191,6 +191,28 @@ export function TrialCombinedStandingsCard({
                           {cleanClub}
                         </div>
                       )}
+                      {row.recommendedTriathlon ? (
+                        <div className="mt-1 space-y-0.5">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-100 border border-indigo-300 text-indigo-950 text-[10px] font-black">
+                            ★ Best Fit: {row.recommendedTriathlon.variant} (
+                            {row.recommendedTriathlon.triathlonTotalPoints} pts)
+                          </span>
+                          {row.recommendedTriathlon.allVariantScores.length > 1 && (
+                            <div className="text-[10px] font-semibold text-slate-500">
+                              {row.recommendedTriathlon.allVariantScores
+                                .map((v) => `${v.variant.replace('Triathlon ', 'Tri ')}: ${v.totalPoints}`)
+                                .join(' • ')}
+                            </div>
+                          )}
+                        </div>
+                      ) : row.strongestEvent ? (
+                        <div className="mt-1">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-950 text-[10px] font-bold">
+                            ★ Strongest: {row.strongestEvent.eventName} (
+                            {row.strongestEvent.points} pts)
+                          </span>
+                        </div>
+                      ) : null}
                     </td>
                     <td className="py-2 px-3 align-top">
                       <div className="flex flex-wrap gap-1.5">
