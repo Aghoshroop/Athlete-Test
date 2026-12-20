@@ -620,6 +620,8 @@ export function EventTrialsWorkspace({
   });
   const [draggedAthleteId, setDraggedAthleteId] = useState<string | null>(null);
   const [dragOverAthleteId, setDragOverAthleteId] = useState<string | null>(null);
+  const [isReorderModalOpen, setIsReorderModalOpen] = useState(false);
+  const [reorderPickedIds, setReorderPickedIds] = useState<string[]>([]);
   // Draft strings keyed by `${trialAthleteId}::${eventId}` so cursor never jumps while typing
   const [draftMarks, setDraftMarks] = useState<
     Record<
@@ -3249,6 +3251,19 @@ export function EventTrialsWorkspace({
                         </>
                       );
                     })()}
+                    {scoreEntryRows.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReorderPickedIds([]);
+                          setIsReorderModalOpen(true);
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl border border-amber-400/50 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-xs font-black cursor-pointer active:scale-95"
+                      >
+                        <ListOrdered className="w-3.5 h-3.5" />
+                        Reorder (1, 2, 3)
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -4190,6 +4205,129 @@ export function EventTrialsWorkspace({
                   forPrint
                 />
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tap-to-Order (1, 2, 3...) Reorder Athletes Modal */}
+      {isReorderModalOpen && resolvedScoreSheet && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
+          <div
+            className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden ${
+              isLight
+                ? 'bg-white border-slate-300 text-slate-900'
+                : 'bg-slate-900 border-slate-700 text-slate-100'
+            }`}
+          >
+            <div className="px-4 py-3.5 border-b border-slate-800/70 flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm sm:text-base font-black flex items-center gap-2">
+                  <ListOrdered className="w-4 h-4 text-amber-400" />
+                  Tap Athletes to Set Order (1, 2, 3...)
+                </h3>
+                <p className={`text-[11px] ${mutedTextCls}`}>
+                  Tap #1 first, then #2, then #3... ({reorderPickedIds.length} of{' '}
+                  {scoreEntryRows.length} numbered)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsReorderModalOpen(false)}
+                aria-label="Close reorder modal"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-2 max-h-[60vh] overflow-y-auto">
+              {scoreEntryRows.map((row) => {
+                const pickedIndex = reorderPickedIds.indexOf(row.athlete.id);
+                const isPicked = pickedIndex >= 0;
+                return (
+                  <button
+                    key={`reorder-pick-${row.athlete.id}`}
+                    type="button"
+                    onClick={() =>
+                      setReorderPickedIds((prev) =>
+                        prev.includes(row.athlete.id)
+                          ? prev.filter((id) => id !== row.athlete.id)
+                          : [...prev, row.athlete.id]
+                      )
+                    }
+                    className={`w-full text-left px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-3 transition-all cursor-pointer active:scale-[0.99] ${
+                      isPicked
+                        ? 'bg-amber-400/20 border-amber-400 text-amber-200'
+                        : isLight
+                          ? 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
+                          : 'bg-slate-950/70 border-slate-800 text-slate-200 hover:border-slate-600'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold text-sm truncate">{row.athlete.fullName}</div>
+                      {(row.athlete.dateOfBirth || resolveDisplayClub(row.athlete.clubOrSquad)) && (
+                        <div className={`text-[11px] truncate ${mutedTextCls}`}>
+                          {row.athlete.dateOfBirth ? `DOB: ${row.athlete.dateOfBirth}` : ''}
+                          {row.athlete.dateOfBirth && resolveDisplayClub(row.athlete.clubOrSquad)
+                            ? ' • '
+                            : ''}
+                          {resolveDisplayClub(row.athlete.clubOrSquad)}
+                        </div>
+                      )}
+                    </div>
+                    <span
+                      className={`min-w-[2.4rem] h-8 px-2 rounded-lg flex items-center justify-center font-black text-xs shrink-0 ${
+                        isPicked
+                          ? 'bg-amber-400 text-slate-950'
+                          : isLight
+                            ? 'bg-slate-200 text-slate-500'
+                            : 'bg-slate-800 text-slate-500'
+                      }`}
+                    >
+                      {isPicked ? `#${pickedIndex + 1}` : 'Tap'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="px-4 py-3 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setReorderPickedIds([])}
+                disabled={reorderPickedIds.length === 0}
+                className="px-3 py-2 rounded-xl border border-slate-700 text-xs font-bold cursor-pointer disabled:opacity-40"
+              >
+                Clear All
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsReorderModalOpen(false)}
+                  className="px-3 py-2 rounded-xl border border-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={reorderPickedIds.length === 0}
+                  onClick={() => {
+                    const pickedSet = new Set(reorderPickedIds);
+                    const remaining = scoreEntryRows
+                      .map((r) => r.athlete.id)
+                      .filter((id) => !pickedSet.has(id));
+                    updateSheetOrder(resolvedScoreSheet.sheetKey, [
+                      ...reorderPickedIds,
+                      ...remaining,
+                    ]);
+                    setIsReorderModalOpen(false);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-40"
+                >
+                  Apply Order
+                </button>
+              </div>
             </div>
           </div>
         </div>
