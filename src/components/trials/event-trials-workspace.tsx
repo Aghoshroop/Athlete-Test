@@ -47,13 +47,16 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   ClipboardList,
   Download,
   Edit3,
   FileSpreadsheet,
   Filter,
+  GripVertical,
   ListOrdered,
   MapPin,
   Plus,
@@ -606,6 +609,17 @@ export function EventTrialsWorkspace({
   // --- Score Entry State ---
   const [selectedSheetKey, setSelectedSheetKey] = useState<string>('');
   const [scoreSearchQuery, setScoreSearchQuery] = useState('');
+  const [sheetEntryOrder, setSheetEntryOrder] = useState<Record<string, string[]>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const raw = localStorage.getItem('athletics_trial_sheet_order');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [draggedAthleteId, setDraggedAthleteId] = useState<string | null>(null);
+  const [dragOverAthleteId, setDragOverAthleteId] = useState<string | null>(null);
   // Draft strings keyed by `${trialAthleteId}::${eventId}` so cursor never jumps while typing
   const [draftMarks, setDraftMarks] = useState<
     Record<
@@ -1218,6 +1232,76 @@ export function EventTrialsWorkspace({
     }
     return activeScoreSheets[0] || allRankedSheets[0];
   }, [allRankedSheets, activeScoreSheets, selectedSheetKey]);
+
+  const scoreEntryRows = useMemo(() => {
+    if (!resolvedScoreSheet) return [];
+    const customOrder = sheetEntryOrder[resolvedScoreSheet.sheetKey];
+    const rowMap = new Map(resolvedScoreSheet.rows.map((r) => [r.athlete.id, r]));
+
+    // Default stable order: registration order (createdAt, then fullName) — never jumps on rank change
+    const defaultSorted = [...resolvedScoreSheet.rows].sort((a, b) => {
+      const tDiff = a.athlete.createdAt.localeCompare(b.athlete.createdAt);
+      return tDiff !== 0 ? tDiff : a.athlete.fullName.localeCompare(b.athlete.fullName);
+    });
+
+    if (!customOrder || customOrder.length === 0) {
+      return defaultSorted;
+    }
+
+    const ordered: RankedTrialRow[] = [];
+    const seen = new Set<string>();
+    for (const id of customOrder) {
+      const hit = rowMap.get(id);
+      if (hit && !seen.has(id)) {
+        ordered.push(hit);
+        seen.add(id);
+      }
+    }
+    for (const r of defaultSorted) {
+      if (!seen.has(r.athlete.id)) {
+        ordered.push(r);
+      }
+    }
+    return ordered;
+  }, [resolvedScoreSheet, sheetEntryOrder]);
+
+  const updateSheetOrder = (sheetKey: string, nextIds: string[]) => {
+    setSheetEntryOrder((prev) => {
+      const next = { ...prev, [sheetKey]: nextIds };
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem('athletics_trial_sheet_order', JSON.stringify(next));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleReorderScoreRow = (fromId: string, toId: string) => {
+    if (!resolvedScoreSheet || fromId === toId) return;
+    const ids = scoreEntryRows.map((r) => r.athlete.id);
+    const fromIdx = ids.indexOf(fromId);
+    const toIdx = ids.indexOf(toId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const nextIds = [...ids];
+    const [moved] = nextIds.splice(fromIdx, 1);
+    nextIds.splice(toIdx, 0, moved);
+    updateSheetOrder(resolvedScoreSheet.sheetKey, nextIds);
+  };
+
+  const handleMoveScoreRowStep = (athId: string, direction: -1 | 1) => {
+    if (!resolvedScoreSheet) return;
+    const ids = scoreEntryRows.map((r) => r.athlete.id);
+    const idx = ids.indexOf(athId);
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= ids.length) return;
+    const nextIds = [...ids];
+    const [moved] = nextIds.splice(idx, 1);
+    nextIds.splice(targetIdx, 0, moved);
+    updateSheetOrder(resolvedScoreSheet.sheetKey, nextIds);
+  };
 
   const jumpToScoreSheet = (category: CompetitionGroupCategory, eventId: string) => {
     setSelectedSheetKey(`${category}__${eventId}`);
@@ -3196,17 +3280,11 @@ export function EventTrialsWorkspace({
                 </div>
 
                 <p className={`text-[11px] ${mutedTextCls}`}>
-                  Enter marks below ({resolvedScoreSheet.unit === 'seconds'
-                    ? 'e.g. 11.24 or 1:54.30 — lower ranks #1'
-                    : resolvedScoreSheet.unit === 'meters'
-                      ? 'meters — higher ranks #1, ties broken by 2nd best'
-                      : 'total cumulative points — higher ranks #1'}). Use{' '}
-                  <strong>+ Attempt</strong> on any athlete (or <strong>Enable Multi-Attempts</strong> above) to add unlimited extra attempts on any event.
+                  Drag &amp; drop (or use arrows) to arrange athletes in your preferred entry order — rows stay fixed while entering marks, and the final report automatically sorts Rank #1 to last.
                 </p>
 
                 <div className="space-y-2.5">
-                  {/* Keep entry table sorted cleanly by existing rank (or registration bib/name for pending), while keeping draft typing undisturbed until blur */}
-                  {resolvedScoreSheet.rows.map((row) => {
+                  {scoreEntryRows.map((row, rowIdx) => {
                     const draftKey = `${row.athlete.id}::${resolvedScoreSheet.eventId}`;
                     const draft = draftMarks[draftKey] || {};
                     const isField = resolvedScoreSheet.unit === 'meters';
@@ -3417,23 +3495,99 @@ export function EventTrialsWorkspace({
                     };
 
                     const isFlashed = savedFlashKey === draftKey;
+                    const isDragged = draggedAthleteId === row.athlete.id;
+                    const isDropTarget =
+                      dragOverAthleteId === row.athlete.id &&
+                      draggedAthleteId !== null &&
+                      draggedAthleteId !== row.athlete.id;
 
                     return (
                       <div
                         key={row.athlete.id}
-                        className={`rounded-2xl sm:rounded-xl border p-3.5 sm:p-3 flex flex-col gap-3 sm:gap-2.5 transition-colors ${isFlashed
-                          ? 'bg-emerald-500/20 border-emerald-400'
-                          : row.rank === 1
-                            ? isLight
-                              ? 'bg-amber-50 border-amber-300'
-                              : 'bg-amber-500/10 border-amber-500/40'
-                            : isLight
-                              ? 'bg-slate-50 border-slate-200'
-                              : 'bg-slate-950/70 border-slate-800'
-                          }`}
+                        draggable
+                        onDragStart={(e) => {
+                          const targetTag = (e.target as HTMLElement)?.tagName;
+                          if (targetTag === 'INPUT' || targetTag === 'SELECT' || targetTag === 'TEXTAREA') {
+                            e.preventDefault();
+                            return;
+                          }
+                          setDraggedAthleteId(row.athlete.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', row.athlete.id);
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          if (dragOverAthleteId !== row.athlete.id) {
+                            setDragOverAthleteId(row.athlete.id);
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverAthleteId === row.athlete.id) {
+                            setDragOverAthleteId(null);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const fromId = draggedAthleteId || e.dataTransfer.getData('text/plain');
+                          if (fromId) {
+                            handleReorderScoreRow(fromId, row.athlete.id);
+                          }
+                          setDraggedAthleteId(null);
+                          setDragOverAthleteId(null);
+                        }}
+                        onDragEnd={() => {
+                          setDraggedAthleteId(null);
+                          setDragOverAthleteId(null);
+                        }}
+                        className={`rounded-2xl sm:rounded-xl border p-3.5 sm:p-3 flex flex-col gap-3 sm:gap-2.5 transition-all ${
+                          isDropTarget
+                            ? 'border-amber-400 ring-2 ring-amber-400/50 scale-[1.01]'
+                            : isDragged
+                              ? 'opacity-50 border-sky-400'
+                              : isFlashed
+                                ? 'bg-emerald-500/20 border-emerald-400'
+                                : row.rank === 1
+                                  ? isLight
+                                    ? 'bg-amber-50 border-amber-300'
+                                    : 'bg-amber-500/10 border-amber-500/40'
+                                  : isLight
+                                    ? 'bg-slate-50 border-slate-200'
+                                    : 'bg-slate-950/70 border-slate-800'
+                        }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
+                            <div className="flex items-center gap-1 shrink-0">
+                              <span
+                                title="Drag to reorder athlete"
+                                className={`p-1 rounded-md cursor-grab active:cursor-grabbing ${mutedTextCls} hover:text-amber-400`}
+                              >
+                                <GripVertical className="w-4 h-4" />
+                              </span>
+                              <div className="flex flex-col">
+                                <button
+                                  type="button"
+                                  disabled={rowIdx === 0}
+                                  onClick={() => handleMoveScoreRowStep(row.athlete.id, -1)}
+                                  title="Move up"
+                                  aria-label={`Move ${row.athlete.fullName} up`}
+                                  className="p-0.5 text-slate-400 hover:text-white disabled:opacity-25 cursor-pointer"
+                                >
+                                  <ChevronUp className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={rowIdx === scoreEntryRows.length - 1}
+                                  onClick={() => handleMoveScoreRowStep(row.athlete.id, 1)}
+                                  title="Move down"
+                                  aria-label={`Move ${row.athlete.fullName} down`}
+                                  className="p-0.5 text-slate-400 hover:text-white disabled:opacity-25 cursor-pointer"
+                                >
+                                  <ChevronDown className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
                             <span
                               className={`min-w-[2.5rem] text-center px-2 py-1 rounded-lg text-xs font-black ${row.rank === 1
                                 ? 'bg-amber-400 text-slate-950'
