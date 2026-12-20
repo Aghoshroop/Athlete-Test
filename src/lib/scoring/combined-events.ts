@@ -40,21 +40,21 @@ export const HEPTATHLON_EVENTS: CombinedEventFormula[] = [
 ];
 
 export const TRIATHLON_A_EVENTS: CombinedEventFormula[] = [
-  { code: '60m', name: '60m Sprint', unit: 's', a: 44.0, b: 10.5, c: 1.81, isField: false, convertMetersToCm: false, day: 1 },
-  { code: 'long_jump', name: 'Long Jump (5m App.)', unit: 'm', a: 0.14354, b: 220.0, c: 1.4, isField: true, convertMetersToCm: true, day: 1 },
-  { code: 'high_jump', name: 'High Jump (Scissor)', unit: 'm', a: 0.8465, b: 75.0, c: 1.42, isField: true, convertMetersToCm: true, day: 1 },
+  { code: '60m', name: '60m Sprint', unit: 's', a: 58.015, b: 11.5, c: 1.81, isField: false, convertMetersToCm: false, day: 1 },
+  { code: 'long_jump', name: 'Long Jump (5m App.)', unit: 'm', a: 0.24699, b: 70.0, c: 1.4, isField: true, convertMetersToCm: true, day: 1 },
+  { code: 'high_jump', name: 'High Jump (Scissor)', unit: 'm', a: 1.19915, b: 75.0, c: 1.42, isField: true, convertMetersToCm: true, day: 1 },
 ];
 
 export const TRIATHLON_B_EVENTS: CombinedEventFormula[] = [
-  { code: '60m', name: '60m Sprint', unit: 's', a: 44.0, b: 10.5, c: 1.81, isField: false, convertMetersToCm: false, day: 1 },
-  { code: 'long_jump', name: 'Long Jump (5m App.)', unit: 'm', a: 0.14354, b: 220.0, c: 1.4, isField: true, convertMetersToCm: true, day: 1 },
-  { code: 'back_throw_1kg', name: 'Back Throw (1kg)', unit: 'm', a: 42.0, b: 2.0, c: 1.1, isField: true, convertMetersToCm: false, day: 1 },
+  { code: '60m', name: '60m Sprint', unit: 's', a: 58.015, b: 11.5, c: 1.81, isField: false, convertMetersToCm: false, day: 1 },
+  { code: 'long_jump', name: 'Long Jump (5m App.)', unit: 'm', a: 0.24699, b: 70.0, c: 1.4, isField: true, convertMetersToCm: true, day: 1 },
+  { code: 'back_throw_1kg', name: 'Back Throw (1kg)', unit: 'm', a: 51.20582, b: 1.45, c: 1.05, isField: true, convertMetersToCm: false, day: 1 },
 ];
 
 export const TRIATHLON_C_EVENTS: CombinedEventFormula[] = [
-  { code: '60m', name: '60m Sprint', unit: 's', a: 44.0, b: 10.5, c: 1.81, isField: false, convertMetersToCm: false, day: 1 },
-  { code: 'long_jump', name: 'Long Jump (5m App.)', unit: 'm', a: 0.14354, b: 220.0, c: 1.4, isField: true, convertMetersToCm: true, day: 1 },
-  { code: '600m_trial', name: '600m Run', unit: 's', a: 0.35, b: 170.0, c: 1.78, isField: false, convertMetersToCm: false, day: 1 },
+  { code: '60m', name: '60m Sprint', unit: 's', a: 58.015, b: 11.5, c: 1.81, isField: false, convertMetersToCm: false, day: 1 },
+  { code: 'long_jump', name: 'Long Jump (5m App.)', unit: 'm', a: 0.24699, b: 70.0, c: 1.4, isField: true, convertMetersToCm: true, day: 1 },
+  { code: '600m_trial', name: '600m Run', unit: 's', a: 0.40357, b: 130.59, c: 1.98, isField: false, convertMetersToCm: false, day: 1 },
 ];
 
 export type CombinedFormatCode = 'DEC' | 'HEP' | 'TRI_A' | 'TRI_B' | 'TRI_C';
