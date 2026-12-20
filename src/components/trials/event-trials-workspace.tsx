@@ -3036,39 +3036,135 @@ export function EventTrialsWorkspace({
                         </div>
                       );
                     })()}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const key = resolvedScoreSheet.sheetKey;
-                        const maxExisting = Math.max(
-                          sheetExtraSlots[key] ?? 0,
-                          ...resolvedScoreSheet.rows.map(
-                            (r) => r.entry?.attempts?.length ?? 0
-                          )
-                        );
-                        const nextCount =
-                          maxExisting === 0
-                            ? resolvedScoreSheet.unit === 'meters'
-                              ? 3
-                              : 2
-                            : maxExisting + 1;
-                        setSheetExtraSlots((prev) => ({ ...prev, [key]: nextCount }));
-                      }}
-                      className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl border border-sky-400/50 bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-xs font-black cursor-pointer active:scale-95"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      {(() => {
-                        const maxSlots = Math.max(
-                          sheetExtraSlots[resolvedScoreSheet.sheetKey] ?? 0,
-                          ...resolvedScoreSheet.rows.map(
-                            (r) => r.entry?.attempts?.length ?? 0
-                          )
-                        );
-                        return maxSlots === 0
-                          ? 'Enable Multi-Attempts'
-                          : `Add Round A${maxSlots + 1} (All)`;
-                      })()}
-                    </button>
+                    {(() => {
+                      const maxSlots = Math.max(
+                        sheetExtraSlots[resolvedScoreSheet.sheetKey] ?? 0,
+                        ...resolvedScoreSheet.rows.map(
+                          (r) => r.entry?.attempts?.length ?? 0
+                        )
+                      );
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const key = resolvedScoreSheet.sheetKey;
+                              const nextCount =
+                                maxSlots === 0
+                                  ? resolvedScoreSheet.unit === 'meters'
+                                    ? 3
+                                    : 2
+                                  : maxSlots + 1;
+                              const now = new Date().toISOString();
+                              for (const r of resolvedScoreSheet.rows) {
+                                const existingAtts = r.entry?.attempts ?? [];
+                                const base = Array.from({ length: nextCount }, (_, i) => {
+                                  if (i < existingAtts.length) return existingAtts[i] ?? null;
+                                  if (i === 0 && existingAtts.length === 0 && r.entry?.rawMark) {
+                                    return r.entry.rawMark;
+                                  }
+                                  return null;
+                                });
+                                db.saveTrialPerformance({
+                                  id: r.entry?.id || generateId('trial-perf'),
+                                  meetId: activeMeet.id,
+                                  trialAthleteId: r.athlete.id,
+                                  eventId: resolvedScoreSheet.eventId,
+                                  competitionCategory: resolvedScoreSheet.competitionCategory,
+                                  attempts: base,
+                                  rawMark: r.entry?.rawMark,
+                                  timingMethod: r.entry?.timingMethod ?? 'FAT',
+                                  windMps: r.entry?.windMps,
+                                  status: r.entry?.status ?? 'OK',
+                                  notes: r.entry?.notes,
+                                  updatedAt: now,
+                                });
+                              }
+                              setTrialPerformances(db.getTrialPerformances());
+                              setSheetExtraSlots((prev) => {
+                                const next = { ...prev };
+                                delete next[key];
+                                return next;
+                              });
+                            }}
+                            className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl border border-sky-400/50 bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-xs font-black cursor-pointer active:scale-95"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            {maxSlots === 0
+                              ? 'Enable Multi-Attempts'
+                              : `Add Round A${maxSlots + 1} (All)`}
+                          </button>
+                          {maxSlots >= 2 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const key = resolvedScoreSheet.sheetKey;
+                                const now = new Date().toISOString();
+                                for (const r of resolvedScoreSheet.rows) {
+                                  const existingAtts = r.entry?.attempts ?? [];
+                                  if (existingAtts.length < 2) continue;
+                                  const trimmed = existingAtts.slice(0, existingAtts.length - 1);
+                                  if (trimmed.length <= 1) {
+                                    const rem = trimmed[0];
+                                    const hasNum = typeof rem === 'number' && Number.isFinite(rem) && rem > 0;
+                                    db.saveTrialPerformance({
+                                      id: r.entry?.id || generateId('trial-perf'),
+                                      meetId: activeMeet.id,
+                                      trialAthleteId: r.athlete.id,
+                                      eventId: resolvedScoreSheet.eventId,
+                                      competitionCategory: resolvedScoreSheet.competitionCategory,
+                                      attempts: [],
+                                      rawMark: hasNum ? rem : undefined,
+                                      timingMethod: r.entry?.timingMethod ?? 'FAT',
+                                      windMps: r.entry?.windMps,
+                                      status: r.entry?.status ?? 'OK',
+                                      notes: r.entry?.notes,
+                                      updatedAt: now,
+                                    });
+                                  } else {
+                                    const valid = trimmed.filter(
+                                      (n): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0
+                                    );
+                                    const best =
+                                      valid.length > 0
+                                        ? resolvedScoreSheet.measurementDirection === 'lower_is_better'
+                                          ? Math.min(...valid)
+                                          : Math.max(...valid)
+                                        : undefined;
+                                    db.saveTrialPerformance({
+                                      id: r.entry?.id || generateId('trial-perf'),
+                                      meetId: activeMeet.id,
+                                      trialAthleteId: r.athlete.id,
+                                      eventId: resolvedScoreSheet.eventId,
+                                      competitionCategory: resolvedScoreSheet.competitionCategory,
+                                      attempts: trimmed,
+                                      rawMark: best,
+                                      timingMethod: r.entry?.timingMethod ?? 'FAT',
+                                      windMps: r.entry?.windMps,
+                                      status: r.entry?.status ?? 'OK',
+                                      notes: r.entry?.notes,
+                                      updatedAt: now,
+                                    });
+                                  }
+                                }
+                                setDraftMarks({});
+                                setTrialPerformances(db.getTrialPerformances());
+                                setSheetExtraSlots((prev) => {
+                                  const next = { ...prev };
+                                  delete next[key];
+                                  return next;
+                                });
+                              }}
+                              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 min-h-[42px] sm:min-h-0 sm:py-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-black cursor-pointer active:scale-95"
+                              title="Remove last attempt round from all athletes (keeps at least 1 attempt)"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Remove Round (All)
+                            </button>
+                          )}
+                        </>
+                      );
+                    })()}
                     <button
                       type="button"
                       onClick={() => {
@@ -3263,9 +3359,28 @@ export function EventTrialsWorkspace({
                       });
                     };
 
-                    const handleRemoveLastAttempt = () => {
+                    const handleDeleteAttemptAt = (targetIdx: number) => {
                       if (slotCount <= 1) return;
-                      const trimmedArr = resolvedAttemptsBase.slice(0, slotCount - 1);
+                      const currentArr = resolvedAttemptsBase.map((val, idx) => {
+                        const slotDraft = draft.attempts?.[idx];
+                        if (slotDraft !== undefined) {
+                          return slotDraft.trim()
+                            ? parseTrialMarkInput(slotDraft, resolvedScoreSheet.unit) ?? null
+                            : null;
+                        }
+                        return val;
+                      });
+                      const trimmedArr = currentArr.filter((_, idx) => idx !== targetIdx);
+                      setDraftMarks((prev) => {
+                        const next = { ...prev };
+                        if (next[draftKey]) {
+                          const rest = { ...next[draftKey] };
+                          delete rest.attempts;
+                          delete rest.mark;
+                          next[draftKey] = rest;
+                        }
+                        return next;
+                      });
                       if (trimmedArr.length <= 1) {
                         const remaining = trimmedArr[0];
                         commitPerformanceUpdate(resolvedScoreSheet, row, {
@@ -3409,13 +3524,13 @@ export function EventTrialsWorkspace({
                                             : 'pts'}
                                         )
                                       </label>
-                                      {idx === slotCount - 1 && slotCount > sheetMinSlots && (
+                                      {slotCount > 1 && (
                                         <button
                                           type="button"
-                                          onClick={handleRemoveLastAttempt}
-                                          title="Remove this attempt slot"
-                                          aria-label={`Remove Attempt ${idx + 1}`}
-                                          className="text-rose-400 hover:text-rose-300 text-[10px] font-bold px-1 cursor-pointer"
+                                          onClick={() => handleDeleteAttemptAt(idx)}
+                                          title={`Delete Attempt ${idx + 1} (keeps at least 1 attempt)`}
+                                          aria-label={`Delete Attempt ${idx + 1}`}
+                                          className="text-rose-400 hover:text-rose-300 text-xs font-black px-1 cursor-pointer"
                                         >
                                           &times;
                                         </button>
