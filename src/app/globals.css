@@ -109,6 +109,17 @@ header *::-webkit-scrollbar {
     display: none !important;
   }
 
+  /* When a print modal is portaled directly to <body>, hide all sibling app shells (e.g. min-h-screen wrapper) so page 1 is never blank */
+  body:has(> .printable-modal-overlay) > :not(.printable-modal-overlay) {
+    display: none !important;
+  }
+
+  /* Prevent leftover min-h-screen wrappers from pushing content onto page 2 */
+  .min-h-screen {
+    min-height: 0 !important;
+    height: auto !important;
+  }
+
   /* Neutralize all fixed modal wrappers and scroll containers so browser paginates normally */
   .printable-modal-overlay {
     position: static !important;

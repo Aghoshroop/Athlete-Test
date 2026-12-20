@@ -327,6 +327,39 @@ export const SEED_ATHLETICS_EVENTS: AthleticsEventDefinition[] = [
   // TRACK - HURDLES
   // ==========================================
   {
+    id: 'evt-50mh',
+    code: '50m_hurdles',
+    name: '50m Hurdles',
+    category: 'track',
+    eventGroup: 'hurdles',
+    unit: 'seconds',
+    measurementDirection: 'lower_is_better',
+    isWindApplicable: false,
+    hurdleHeightM: 0.762,
+    isCombinedEvent: false,
+    description: 'Short sprint hurdles over 4 barriers. Commonly used in indoor meets and youth/trial speed-hurdle assessments.',
+    genderParameters: {
+      male: {
+        hurdleHeightM: 0.762,
+        barrierCount: 4,
+        hurdleSpacing: '13.72m to H1, 9.14m between (youth adjustable)',
+        worldRecord: { mark: '6.25s', athlete: 'Mark McKoy', year: 1986 },
+        indianRecord: { mark: '—', athlete: '—', year: 2024 },
+        qualifyingStandard: '6.65s',
+        benchmarks: { elite: '< 6.60s', national: '< 7.10s', club: '< 7.90s' },
+      },
+      female: {
+        hurdleHeightM: 0.762,
+        barrierCount: 4,
+        hurdleSpacing: '13.00m to H1, 8.50m between (youth adjustable)',
+        worldRecord: { mark: '6.58s', athlete: 'Cornelia Oschkenat', year: 1988 },
+        indianRecord: { mark: '—', athlete: '—', year: 2024 },
+        qualifyingStandard: '7.10s',
+        benchmarks: { elite: '< 7.00s', national: '< 7.60s', club: '< 8.50s' },
+      },
+    },
+  },
+  {
     id: 'evt-60mh',
     code: '60m_hurdles',
     name: '60m Hurdles',
