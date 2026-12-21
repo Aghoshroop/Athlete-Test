@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AgeDivision,
@@ -659,6 +659,20 @@ export function EventTrialsWorkspace({
   const [resultsSearch, setResultsSearch] = useState('');
   const [resultsViewMode, setResultsViewMode] = useState<'stacked' | 'single'>('stacked');
   const [focusedResultSheetKey, setFocusedResultSheetKey] = useState<string>('');
+
+  // Auto-refresh Trials workspace immediately whenever cross-device cloud sync pulls newer data
+  useEffect(() => {
+    const handleCloudSyncUpdate = () => {
+      setMeets(db.getTrialMeets());
+      setTrialAthletes(db.getTrialAthletes());
+      setTrialPerformances(db.getTrialPerformances());
+      setCustomEvents(db.getTrialCustomEvents());
+    };
+    window.addEventListener('wellperform-cloud-data-updated', handleCloudSyncUpdate);
+    return () => {
+      window.removeEventListener('wellperform-cloud-data-updated', handleCloudSyncUpdate);
+    };
+  }, []);
 
   // Derived Collections for Active Meet
   const meetAthletes = useMemo(

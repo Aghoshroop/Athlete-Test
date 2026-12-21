@@ -299,6 +299,41 @@ export default function Home() {
     };
   }, [activeCoachName, activeZone, currentUser.email]);
 
+  // Instant cross-device live pull: keeps desktop & phone in sync every 4s + on focus/visibility
+  useEffect(() => {
+    const cleanEmail = (currentUser.email || db.getCoachEmail() || '').trim().toLowerCase();
+    if (!activeCoachName || !isValidCoachGmail(cleanEmail)) {
+      return;
+    }
+
+    const handleCloudUpdated = () => {
+      setAthletes(db.getAthletes());
+      setAssessments(db.getAssessments());
+      setCompetitions(db.getCompetitions());
+      setPerformances(db.getPerformanceRecords());
+      setTrialsVersion((v) => v + 1);
+    };
+
+    const pullNow = () => {
+      if (document.hidden) return;
+      db.pullLatestFromCloudIfNewer(cleanEmail).catch(() => {});
+    };
+
+    window.addEventListener('wellperform-cloud-data-updated', handleCloudUpdated);
+    window.addEventListener('focus', pullNow);
+    document.addEventListener('visibilitychange', pullNow);
+    // Initial pull right after mount/login + live poll every 4 seconds
+    pullNow();
+    const poll = setInterval(pullNow, 4000);
+
+    return () => {
+      window.removeEventListener('wellperform-cloud-data-updated', handleCloudUpdated);
+      window.removeEventListener('focus', pullNow);
+      document.removeEventListener('visibilitychange', pullNow);
+      clearInterval(poll);
+    };
+  }, [activeCoachName, currentUser.email]);
+
   const handleCompleteSplash = (coach: string, _athleteIds: string[], org: string, coachEmail?: string) => {
     const cleanEmail = (coachEmail || db.getCoachEmail() || '').trim().toLowerCase();
     setActiveCoachName(coach);

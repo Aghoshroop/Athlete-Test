@@ -64,6 +64,8 @@ export const DEFAULT_CURRENT_USER: UserProfile = {
 
 class LocalStorageDB {
   private autoSyncTimer: ReturnType<typeof setTimeout> | null = null;
+  private isSyncingNow: boolean = false;
+  private isPullingNow: boolean = false;
   private hasPendingAutoSync = false;
   private autoFlushRegistered = false;
 
@@ -145,7 +147,7 @@ class LocalStorageDB {
   private commitAccountChange(): void {
     if (!this.isBrowser()) return;
     this.saveWorkspaceToVault();
-    this.scheduleAutoCloudBackup(120);
+    this.scheduleAutoCloudBackup(80);
   }
 
   private getItem<T>(key: string, fallback: T): T {
@@ -1120,6 +1122,7 @@ class LocalStorageDB {
     }
 
     this.emitSyncStatus('syncing', { email: email.toLowerCase().trim() });
+    this.isSyncingNow = true;
 
     try {
       const payload = this.getBackupPayload(email, customCoachName);
@@ -1182,6 +1185,82 @@ class LocalStorageDB {
         message: errMsg,
       });
       return { success: false, message: errMsg };
+    } finally {
+      this.isSyncingNow = false;
+    }
+  }
+
+  /**
+   * Lightweight cross-device live pull:
+   * Fetches the latest cloud backup if its timestamp is strictly newer than the last synced timestamp
+   * (and there are no unsaved local writes in flight), then notifies active UI views immediately.
+   */
+  async pullLatestFromCloudIfNewer(
+    customEmail?: string
+  ): Promise<{ updated: boolean; suspended?: boolean; message?: string }> {
+    if (!this.isBrowser()) return { updated: false };
+    if (this.hasPendingAutoSync || this.isSyncingNow || this.isPullingNow) {
+      return { updated: false };
+    }
+
+    const email = (customEmail || this.getCoachEmail()).toLowerCase().trim();
+    if (!isValidCoachGmail(email)) return { updated: false };
+
+    this.isPullingNow = true;
+    try {
+      const res = await fetch(
+        `/api/cloud-sync?email=${encodeURIComponent(email)}&_ts=${Date.now()}`,
+        { cache: 'no-store' }
+      );
+      if (!res.ok) return { updated: false };
+      const data: CloudSyncResponse = await res.json();
+      if (!data.success || !data.found || !data.backup) return { updated: false };
+
+      if (data.accountStatus === 'suspended' || data.backup.accountStatus === 'suspended') {
+        window.dispatchEvent(
+          new CustomEvent('wellperform-account-suspended', {
+            detail: {
+              email,
+              message:
+                data.message || 'This account has been suspended by the System Administrator.',
+            },
+          })
+        );
+        return { updated: false, suspended: true, message: data.message };
+      }
+
+      // Skip if user started editing while request was in flight
+      if (this.hasPendingAutoSync || this.isSyncingNow) {
+        return { updated: false };
+      }
+
+      const remoteTs = data.backup.timestamp || data.timestamp || '';
+      const localTs = this.getLastCloudSyncTime() || '';
+      const remoteMs = remoteTs ? Date.parse(remoteTs) || 0 : 0;
+      const localMs = localTs ? Date.parse(localTs) || 0 : 0;
+
+      if (remoteMs > 0 && remoteMs > localMs) {
+        const ok = this.restoreFromBackupPayload(data.backup);
+        if (ok) {
+          this.setLastCloudSyncTime(remoteTs);
+          this.emitSyncStatus('synced', {
+            email,
+            timestamp: remoteTs,
+            provider: data.provider,
+          });
+          window.dispatchEvent(
+            new CustomEvent('wellperform-cloud-data-updated', {
+              detail: { email, timestamp: remoteTs },
+            })
+          );
+          return { updated: true };
+        }
+      }
+      return { updated: false };
+    } catch {
+      return { updated: false };
+    } finally {
+      this.isPullingNow = false;
     }
   }
 
