@@ -15,12 +15,17 @@ export const ADMIN_SESSION_COOKIE = 'wp_admin_session';
 
 const globalForCloud = globalThis as unknown as {
   __wellperformMemoryBackups?: Record<string, CloudBackupPayload>;
+  __wellperformDelegateTokenIndex?: Record<string, string>;
 };
 const memoryBackups: Record<string, CloudBackupPayload> =
   (globalForCloud.__wellperformMemoryBackups ??= {});
+const memoryDelegateTokens: Record<string, string> =
+  (globalForCloud.__wellperformDelegateTokenIndex ??= {});
 const DATA_DIR = path.join(process.cwd(), '.data');
 const LOCAL_BACKUP_FILE = path.join(DATA_DIR, 'cloud_backups.json');
+const LOCAL_DELEGATE_TOKENS_FILE = path.join(DATA_DIR, 'delegate_tokens.json');
 const UPSTASH_INDEX_KEY = 'athletics_admin:emails_index';
+const UPSTASH_DELEGATE_TOKEN_PREFIX = 'athletics_delegate:token:';
 
 function getSessionSecret(): string {
   return (
@@ -677,4 +682,190 @@ export async function deleteCloudAccountRecord(email: string): Promise<void> {
   deleteLocalBackup(cleanEmail);
   await deleteFromUpstash(cleanEmail);
   await deleteFromFirebase(cleanEmail);
+}
+
+// ============================================================
+// DELEGATE ENTRY TOKEN INDEX (No-Login Assistant Permissions)
+// ============================================================
+
+function readLocalDelegateTokens(): Record<string, string> {
+  const merged: Record<string, string> = { ...memoryDelegateTokens };
+  try {
+    if (fs.existsSync(LOCAL_DELEGATE_TOKENS_FILE)) {
+      const raw = fs.readFileSync(LOCAL_DELEGATE_TOKENS_FILE, 'utf-8');
+      const disk = JSON.parse(raw) as Record<string, string>;
+      for (const [k, v] of Object.entries(disk)) {
+        if (k && typeof v === 'string') merged[k] = normalizeEmail(v);
+      }
+    }
+  } catch {
+    // Ignore parse error
+  }
+  return merged;
+}
+
+function writeLocalDelegateToken(token: string, ownerEmail: string) {
+  const cleanEmail = normalizeEmail(ownerEmail);
+  memoryDelegateTokens[token] = cleanEmail;
+  try {
+    ensureDataDir();
+    const existing = readLocalDelegateTokens();
+    existing[token] = cleanEmail;
+    fs.writeFileSync(LOCAL_DELEGATE_TOKENS_FILE, JSON.stringify(existing, null, 2), 'utf-8');
+  } catch {
+    // Read-only FS on serverless
+  }
+}
+
+function deleteLocalDelegateToken(token: string) {
+  delete memoryDelegateTokens[token];
+  try {
+    ensureDataDir();
+    if (fs.existsSync(LOCAL_DELEGATE_TOKENS_FILE)) {
+      const existing = readLocalDelegateTokens();
+      delete existing[token];
+      fs.writeFileSync(LOCAL_DELEGATE_TOKENS_FILE, JSON.stringify(existing, null, 2), 'utf-8');
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+export async function saveDelegateTokenOwner(token: string, ownerEmail: string): Promise<void> {
+  const cleanEmail = normalizeEmail(ownerEmail);
+  const creds = getUpstashCreds();
+  if (creds) {
+    try {
+      await fetch(`${creds.url}/set/${encodeURIComponent(UPSTASH_DELEGATE_TOKEN_PREFIX + token)}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${creds.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(cleanEmail),
+      });
+    } catch {
+      // Fall through
+    }
+  }
+
+  const projectId = process.env.FIREBASE_PROJECT_ID;
+  const apiKey = process.env.FIREBASE_API_KEY;
+  if (projectId) {
+    try {
+      const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/delegate_tokens/${encodeURIComponent(token)}${
+        apiKey ? `?key=${apiKey}` : ''
+      }`;
+      await fetch(url, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fields: {
+            email: { stringValue: cleanEmail },
+            updatedAt: { stringValue: new Date().toISOString() },
+          },
+        }),
+      });
+    } catch {
+      // Fall through
+    }
+  }
+
+  writeLocalDelegateToken(token, cleanEmail);
+}
+
+export async function resolveDelegateTokenOwner(token: string): Promise<string | null> {
+  const cleanToken = (token || '').trim();
+  if (!cleanToken || cleanToken.length < 12) return null;
+
+  const creds = getUpstashCreds();
+  if (creds) {
+    try {
+      const res = await fetch(
+        `${creds.url}/get/${encodeURIComponent(UPSTASH_DELEGATE_TOKEN_PREFIX + cleanToken)}`,
+        {
+          headers: { Authorization: `Bearer ${creds.token}` },
+          cache: 'no-store',
+        }
+      );
+      if (res.ok) {
+        const json = await res.json();
+        if (json.result) {
+          const parsed = typeof json.result === 'string' ? JSON.parse(json.result) : json.result;
+          if (typeof parsed === 'string' && parsed.includes('@')) {
+            return normalizeEmail(parsed);
+          }
+        }
+      }
+    } catch {
+      // Fall through
+    }
+  }
+
+  const projectId = process.env.FIREBASE_PROJECT_ID;
+  const apiKey = process.env.FIREBASE_API_KEY;
+  if (projectId) {
+    try {
+      const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/delegate_tokens/${encodeURIComponent(cleanToken)}${
+        apiKey ? `?key=${apiKey}` : ''
+      }`;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (res.ok) {
+        const json = await res.json();
+        const emailVal = json.fields?.email?.stringValue;
+        if (typeof emailVal === 'string' && emailVal.includes('@')) {
+          return normalizeEmail(emailVal);
+        }
+      }
+    } catch {
+      // Fall through
+    }
+  }
+
+  const localMap = readLocalDelegateTokens();
+  if (localMap[cleanToken]) {
+    return localMap[cleanToken];
+  }
+
+  // Fallback scan in local backups if index file was cleared
+  const localBackups = readLocalBackups();
+  for (const [email, payload] of Object.entries(localBackups)) {
+    if (payload.delegateLinks?.some((l) => l.token === cleanToken)) {
+      return normalizeEmail(email);
+    }
+  }
+
+  return null;
+}
+
+export async function deleteDelegateTokenOwner(token: string): Promise<void> {
+  const cleanToken = (token || '').trim();
+  if (!cleanToken) return;
+
+  const creds = getUpstashCreds();
+  if (creds) {
+    try {
+      await fetch(`${creds.url}/del/${encodeURIComponent(UPSTASH_DELEGATE_TOKEN_PREFIX + cleanToken)}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${creds.token}` },
+      });
+    } catch {
+      // Ignore
+    }
+  }
+
+  const projectId = process.env.FIREBASE_PROJECT_ID;
+  const apiKey = process.env.FIREBASE_API_KEY;
+  if (projectId) {
+    try {
+      const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/delegate_tokens/${encodeURIComponent(cleanToken)}${
+        apiKey ? `?key=${apiKey}` : ''
+      }`;
+      await fetch(url, { method: 'DELETE' });
+    } catch {
+      // Ignore
+    }
+  }
+
+  deleteLocalDelegateToken(cleanToken);
 }

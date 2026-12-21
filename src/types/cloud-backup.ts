@@ -20,6 +20,17 @@ export interface CloudBackupStats {
 
 export type CloudAccountStatus = 'active' | 'suspended';
 
+export interface DelegateEntryLink {
+  token: string;
+  label: string;
+  meetId?: string;
+  active: boolean;
+  canEnroll: boolean;
+  createdAt: string;
+  lastUsedAt?: string;
+  entriesCount?: number;
+}
+
 export interface CloudBackupPayload {
   email: string;
   coachName: string;
@@ -28,6 +39,7 @@ export interface CloudBackupPayload {
   firstSeenAt?: string;
   accountStatus?: CloudAccountStatus;
   passwordHash?: string;
+  delegateLinks?: DelegateEntryLink[];
   adminModifiedAt?: string;
   adminNotes?: string;
   lastActiveZone?: SportZone;

@@ -312,6 +312,7 @@ export async function POST(req: NextRequest) {
         ? 'active'
         : existing.backup?.accountStatus || payload.accountStatus || 'active',
       passwordHash: existing.backup?.passwordHash,
+      delegateLinks: existing.backup?.delegateLinks,
       adminModifiedAt: existing.backup?.adminModifiedAt ?? payload.adminModifiedAt,
       adminNotes: existing.backup?.adminNotes ?? payload.adminNotes,
       lastActiveZone: lastActiveZone || payload.lastActiveZone || existing.backup?.lastActiveZone,

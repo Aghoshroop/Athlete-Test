@@ -49,6 +49,7 @@ import { TrialResultSheetCard } from './trial-result-sheet-card';
 import { TrialAthleteSummaryCard } from './trial-athlete-summary-card';
 import { TrialCombinedStandingsCard } from './trial-combined-standings-card';
 import { TrialU14TriathlonCard } from './trial-u14-triathlon-card';
+import { DelegateAccessModal } from './delegate-access-modal';
 import {
   ArrowUpDown,
   Award,
@@ -652,6 +653,7 @@ export function EventTrialsWorkspace({
     'events' | 'athlete-summary' | 'combined-standings' | 'u14-triathlon'
   >('events');
   const [isSummaryPrintOpen, setIsSummaryPrintOpen] = useState(false);
+  const [isDelegateModalOpen, setIsDelegateModalOpen] = useState(false);
   const [resultsSectionFilter, setResultsSectionFilter] = useState<'all' | 'male' | 'female'>('all');
   const [resultsDivisionFilter, setResultsDivisionFilter] = useState<AgeDivision | 'all'>('all');
   const [resultsSearch, setResultsSearch] = useState('');
@@ -1758,6 +1760,17 @@ export function EventTrialsWorkspace({
           </div>
 
           <div className={`${showMobileMeetActions ? 'grid' : 'hidden'} md:flex grid-cols-2 items-center gap-2 shrink-0`}>
+            <button
+              type="button"
+              onClick={() => setIsDelegateModalOpen(true)}
+              className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${isLight
+                ? 'border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800'
+                : 'border-emerald-500/40 bg-emerald-950/40 hover:bg-emerald-900/50 text-emerald-300'
+                }`}
+            >
+              <UserPlus className="w-4 h-4" />
+              Share Entry
+            </button>
             <button
               type="button"
               disabled={allRankedSheets.length === 0}
@@ -5002,6 +5015,19 @@ export function EventTrialsWorkspace({
           Results ({allRankedSheets.length})
         </button>
       </div>
+
+      <DelegateAccessModal
+        isOpen={isDelegateModalOpen}
+        onClose={() => setIsDelegateModalOpen(false)}
+        meetId={activeMeet.id}
+        meetName={activeMeet.name}
+        onSyncAssistantData={() => {
+          setMeets(db.getTrialMeets());
+          setTrialAthletes(db.getTrialAthletes());
+          setTrialPerformances(db.getTrialPerformances());
+          setCustomEvents(db.getTrialCustomEvents());
+        }}
+      />
     </div>
   );
 }
