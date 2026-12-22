@@ -2704,6 +2704,127 @@ export function EventTrialsWorkspace({
                   ))}
                 </div>
 
+                {/* Selected Events Across All Athletes (One-Tap Bulk Deselect) */}
+                {(() => {
+                  const counts = new Map<string, number>();
+                  for (const ath of filteredRoster) {
+                    const expanded = expandSelectedEventIds(ath.selectedEventIds);
+                    for (const eid of expanded) {
+                      counts.set(eid, (counts.get(eid) || 0) + 1);
+                    }
+                  }
+                  const selectedEntries = Array.from(counts.entries())
+                    .map(([id, count]) => ({
+                      id,
+                      count,
+                      label: eventById.get(id)
+                        ? getTrialEventDisplayName(eventById.get(id)!)
+                        : id,
+                    }))
+                    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+                  if (selectedEntries.length === 0) return null;
+
+                  const handleBulkDeselectEvent = (eventId: string, label: string, count: number) => {
+                    const now = new Date().toISOString();
+                    let changed = 0;
+                    for (const ath of filteredRoster) {
+                      const expanded = expandSelectedEventIds(ath.selectedEventIds);
+                      const hasEvent =
+                        ath.selectedEventIds.includes(eventId) || expanded.includes(eventId);
+                      if (!hasEvent) continue;
+                      const nextEvents = expanded.filter((id) => id !== eventId);
+                      db.saveTrialAthlete({
+                        ...ath,
+                        selectedEventIds: nextEvents,
+                        updatedAt: now,
+                      });
+                      changed++;
+                    }
+                    if (changed > 0) {
+                      setTrialAthletes(db.getTrialAthletes());
+                      setRegNotice(`Deselected "${label}" from ${changed} athlete(s).`);
+                      if (rosterEventFilter === eventId) setRosterEventFilter('all');
+                    } else if (count > 0) {
+                      setTrialAthletes(db.getTrialAthletes());
+                    }
+                  };
+
+                  const handleBulkClearAllEvents = () => {
+                    if (
+                      !window.confirm(
+                        `Deselect ALL events from ${filteredRoster.length} athlete(s)? Athlete names & marks history stay safe.`
+                      )
+                    ) {
+                      return;
+                    }
+                    const now = new Date().toISOString();
+                    let changed = 0;
+                    for (const ath of filteredRoster) {
+                      if (ath.selectedEventIds.length === 0) continue;
+                      db.saveTrialAthlete({
+                        ...ath,
+                        selectedEventIds: [],
+                        updatedAt: now,
+                      });
+                      changed++;
+                    }
+                    setTrialAthletes(db.getTrialAthletes());
+                    setRosterEventFilter('all');
+                    setRegNotice(`Deselected all events from ${changed} athlete(s).`);
+                  };
+
+                  return (
+                    <div
+                      className={`p-2.5 rounded-xl border space-y-2 ${
+                        isLight
+                          ? 'bg-slate-50 border-slate-200'
+                          : 'bg-slate-950/70 border-slate-800'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className={`text-[10px] font-black uppercase tracking-wider ${mutedTextCls}`}>
+                          Selected Events ({selectedEntries.length}) — Tap × to Deselect From All
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleBulkClearAllEvents}
+                          className="text-[10px] font-black text-rose-400 hover:text-rose-300 underline cursor-pointer"
+                        >
+                          Deselect All Events
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedEntries.map((item) => (
+                          <button
+                            key={`bulk-desel-${item.id}`}
+                            type="button"
+                            onClick={() =>
+                              handleBulkDeselectEvent(item.id, item.label, item.count)
+                            }
+                            title={`Click to deselect ${item.label} from all ${item.count} athlete(s)`}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                              isLight
+                                ? 'bg-white border-slate-300 text-slate-800 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700'
+                                : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-rose-950/60 hover:border-rose-500/50 hover:text-rose-200'
+                            }`}
+                          >
+                            <span>{item.label}</span>
+                            <span
+                              className={`px-1 rounded text-[10px] font-mono ${
+                                isLight ? 'bg-slate-100 text-slate-600' : 'bg-slate-800 text-slate-400'
+                              }`}
+                            >
+                              {item.count}
+                            </span>
+                            <X className="w-3 h-3 text-rose-400 shrink-0" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div className={`text-[11px] font-medium flex flex-wrap items-center justify-between gap-2 ${mutedTextCls}`}>
                   <span>
                     Tap any event badge on an athlete to jump directly to Mark Entry
