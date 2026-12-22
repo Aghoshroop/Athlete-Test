@@ -30,6 +30,7 @@ import {
   buildTrialEventCatalog,
   buildU14TriathlonComparisonSheets,
   deriveBestFromEntry,
+  expandSelectedEventIds,
   exportAllTrialSheetsToCsv,
   exportAthleteMultiEventSummaryToCsv,
   exportCombinedStandingsToCsv,
@@ -851,13 +852,18 @@ export function EventTrialsWorkspace({
   };
 
   const toggleRegEvent = (eventId: string) => {
-    setRegEventIds((prev) =>
-      prev.includes(eventId) ? prev.filter((id) => id !== eventId) : [...prev, eventId]
-    );
+    setRegEventIds((prev) => {
+      if (prev.includes(eventId)) return prev.filter((id) => id !== eventId);
+      const expanded = expandSelectedEventIds([...prev, eventId]);
+      return expanded.filter((id) => {
+        const evt = eventById.get(id);
+        return evt ? isTrialEventAllowedForCategory(evt, regCategory) : true;
+      });
+    });
   };
 
   const applyPresetEvents = (ids: string[]) => {
-    const valid = ids.filter((id) => {
+    const valid = expandSelectedEventIds(ids).filter((id) => {
       const evt = eventById.get(id);
       return evt ? isTrialEventAllowedForCategory(evt, regCategory) : false;
     });
@@ -912,7 +918,7 @@ export function EventTrialsWorkspace({
       sex: regSex,
       competitionCategory: regCategory,
       clubOrSquad: regClub.trim() || undefined,
-      selectedEventIds: Array.from(new Set(regEventIds)),
+      selectedEventIds: expandSelectedEventIds(regEventIds),
       sourceAthleteId: regSourceAthleteId ?? existing?.sourceAthleteId,
       createdAt: existing?.createdAt || now,
       updatedAt: now,

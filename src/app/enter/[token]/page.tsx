@@ -16,6 +16,7 @@ import {
 } from '@/types/trials';
 import {
   buildTrialEventCatalog,
+  expandSelectedEventIds,
   formatDobDisplay,
   formatTrialMark,
   getTrialEventDisplayName,
@@ -782,7 +783,7 @@ function DelegateEntryContent() {
                         setEnrollEventIds((prev) =>
                           prev.includes(evt.id)
                             ? prev.filter((id) => id !== evt.id)
-                            : [...prev, evt.id]
+                            : expandSelectedEventIds([...prev, evt.id])
                         )
                       }
                       className={`px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer ${

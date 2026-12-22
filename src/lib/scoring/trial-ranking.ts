@@ -28,6 +28,66 @@ import {
 import { evaluateCategoryPerformance } from '@/lib/scoring/wa-points';
 
 /**
+ * Maps every combined event ID to its constituent individual event IDs.
+ * Selecting a combined event expands into each event's performance mark rather than asking for a manual point total.
+ */
+export const COMBINED_EVENT_COMPONENT_IDS: Record<string, string[]> = {
+  'evt-decathlon': [
+    'evt-100m',
+    'evt-long-jump',
+    'evt-shot-put',
+    'evt-high-jump',
+    'evt-400m',
+    'evt-110mh',
+    'evt-discus-throw',
+    'evt-pole-vault',
+    'evt-javelin-throw',
+    'evt-1500m',
+  ],
+  'evt-heptathlon': [
+    'evt-100mh',
+    'evt-high-jump',
+    'evt-shot-put',
+    'evt-200m',
+    'evt-long-jump',
+    'evt-javelin-throw',
+    'evt-800m',
+  ],
+  'evt-indoor-pentathlon': [
+    'evt-60mh',
+    'evt-high-jump',
+    'evt-shot-put',
+    'evt-long-jump',
+    'evt-800m',
+  ],
+  'evt-indoor-heptathlon': [
+    'evt-60m',
+    'evt-long-jump',
+    'evt-shot-put',
+    'evt-high-jump',
+    'evt-60mh',
+    'evt-pole-vault',
+    'evt-1000m-trial',
+  ],
+  'evt-u14-triathlon-a': ['evt-60m', 'evt-long-jump-5m', 'evt-high-jump'],
+  'evt-u14-triathlon-b': ['evt-60m', 'evt-long-jump-5m', 'evt-back-throw-1kg'],
+  'evt-u14-triathlon-c': ['evt-60m', 'evt-long-jump-5m', 'evt-600m-trial'],
+};
+
+export function expandSelectedEventIds(eventIds: string[]): string[] {
+  const out = new Set<string>();
+  for (const id of eventIds) {
+    const components = COMBINED_EVENT_COMPONENT_IDS[id];
+    if (components && components.length > 0) {
+      for (const cid of components) out.add(cid);
+    } else {
+      out.add(id);
+    }
+  }
+  return Array.from(out);
+}
+
+/**
  * Formats an ISO date string (YYYY-MM-DD) as DD/MM/YYYY for consistent Indian/WA display.
  * Leaves empty strings as '' and preserves already-formatted DD/MM/YYYY or unrecognized values.
  */
@@ -437,10 +497,11 @@ export function buildGroupWiseEventSheets(
     );
     if (groupAthletes.length === 0) continue;
 
-    // Collect only the events selected by athletes in this exact age group
+    // Collect only the individual events selected by athletes in this exact age group
+    // (any combined event selection is automatically expanded into its individual event performances)
     const activeEventIds = new Set<string>();
     for (const athlete of groupAthletes) {
-      for (const evtId of athlete.selectedEventIds) {
+      for (const evtId of expandSelectedEventIds(athlete.selectedEventIds)) {
         const evt = eventById.get(evtId);
         if (evt && isTrialEventAllowedForCategory(evt, competitionCategory)) {
           activeEventIds.add(evtId);
@@ -458,7 +519,7 @@ export function buildGroupWiseEventSheets(
       const cleanName = getTrialEventDisplayName(eventDef);
 
       const athletesInEvent = groupAthletes.filter((a) =>
-        a.selectedEventIds.includes(eventId)
+        expandSelectedEventIds(a.selectedEventIds).includes(eventId)
       );
       if (athletesInEvent.length === 0) continue;
 
