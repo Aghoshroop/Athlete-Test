@@ -57,6 +57,18 @@ interface DelegateWorkspaceResponse {
   };
 }
 
+function focusNextDelegateScoreInput(currentEl: HTMLInputElement) {
+  const inputs = Array.from(
+    document.querySelectorAll<HTMLInputElement>('input[data-score-input="true"]')
+  ).filter((el) => !el.disabled && el.offsetParent !== null);
+  const idx = inputs.indexOf(currentEl);
+  if (idx >= 0 && idx + 1 < inputs.length) {
+    const next = inputs[idx + 1];
+    next.focus();
+    next.select?.();
+  }
+}
+
 export default function DelegateEntryPage() {
   return (
     <Suspense
@@ -581,12 +593,22 @@ function DelegateEntryContent() {
                                 <input
                                   type="text"
                                   inputMode="decimal"
+                                  data-score-input="true"
+                                  enterKeyHint="next"
                                   value={val}
                                   placeholder={`Att ${idx + 1}`}
                                   onChange={(e) => {
                                     const next = [...currentAtts];
                                     next[idx] = e.target.value;
                                     setDraftAttempts((prev) => ({ ...prev, [key]: next }));
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      const el = e.currentTarget;
+                                      handleSaveAthlete(ath);
+                                      requestAnimationFrame(() => focusNextDelegateScoreInput(el));
+                                    }
                                   }}
                                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2.5 text-sm font-mono font-bold text-slate-900 pr-7"
                                 />
@@ -625,6 +647,8 @@ function DelegateEntryContent() {
                         <input
                           type="text"
                           inputMode="decimal"
+                          data-score-input="true"
+                          enterKeyHint="next"
                           value={currentMark}
                           placeholder={
                             isTrackEvent ? 'Time (e.g. 8.33 or 1:52.26)' : 'Mark'
@@ -632,6 +656,14 @@ function DelegateEntryContent() {
                           onChange={(e) =>
                             setDraftMarks((prev) => ({ ...prev, [key]: e.target.value }))
                           }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              const el = e.currentTarget;
+                              handleSaveAthlete(ath);
+                              requestAnimationFrame(() => focusNextDelegateScoreInput(el));
+                            }
+                          }}
                           className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-base font-mono font-bold text-slate-900"
                         />
                       )}

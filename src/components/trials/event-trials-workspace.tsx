@@ -118,6 +118,18 @@ function getTodayIsoDate(): string {
   return `${y}-${m}-${d}`;
 }
 
+function focusNextAthleteScoreInput(currentEl: HTMLInputElement) {
+  const inputs = Array.from(
+    document.querySelectorAll<HTMLInputElement>('input[data-score-input="true"]')
+  ).filter((el) => !el.disabled && el.offsetParent !== null);
+  const idx = inputs.indexOf(currentEl);
+  if (idx >= 0 && idx + 1 < inputs.length) {
+    const next = inputs[idx + 1];
+    next.focus();
+    next.select?.();
+  }
+}
+
 function splitCsvLine(line: string): string[] {
   const cells: string[] = [];
   let current = '';
@@ -4047,9 +4059,16 @@ export function EventTrialsWorkspace({
                                               },
                                             }))
                                           }
+                                          data-score-input="true"
+                                          enterKeyHint="next"
                                           onBlur={(e) => commitAttemptSlot(idx, e.target.value)}
                                           onKeyDown={(e) => {
-                                            if (e.key === 'Enter') e.currentTarget.blur();
+                                            if (e.key === 'Enter') {
+                                              e.preventDefault();
+                                              const el = e.currentTarget;
+                                              commitAttemptSlot(idx, el.value);
+                                              requestAnimationFrame(() => focusNextAthleteScoreInput(el));
+                                            }
                                           }}
                                           placeholder={`A${idx + 1}`}
                                           className={`w-full px-2 h-9 rounded-lg text-sm font-mono font-bold ${inputCls} disabled:opacity-40`}
@@ -4119,9 +4138,16 @@ export function EventTrialsWorkspace({
                                       [draftKey]: { ...p[draftKey], mark: e.target.value },
                                     }))
                                   }
+                                  data-score-input="true"
+                                  enterKeyHint="next"
                                   onBlur={(e) => commitSingleMark(e.target.value)}
                                   onKeyDown={(e) => {
-                                    if (e.key === 'Enter') e.currentTarget.blur();
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      const el = e.currentTarget;
+                                      commitSingleMark(el.value);
+                                      requestAnimationFrame(() => focusNextAthleteScoreInput(el));
+                                    }
                                   }}
                                   placeholder={
                                     resolvedScoreSheet.unit === 'seconds'
@@ -4389,10 +4415,15 @@ export function EventTrialsWorkspace({
                                             },
                                           }))
                                         }
+                                        data-score-input="true"
+                                        enterKeyHint="next"
                                         onBlur={(e) => commitAttemptSlot(idx, e.target.value)}
                                         onKeyDown={(e) => {
                                           if (e.key === 'Enter') {
-                                            e.currentTarget.blur();
+                                            e.preventDefault();
+                                            const el = e.currentTarget;
+                                            commitAttemptSlot(idx, el.value);
+                                            requestAnimationFrame(() => focusNextAthleteScoreInput(el));
                                           }
                                         }}
                                         placeholder={
@@ -4443,10 +4474,15 @@ export function EventTrialsWorkspace({
                                       [draftKey]: { ...p[draftKey], mark: e.target.value },
                                     }))
                                   }
+                                  data-score-input="true"
+                                  enterKeyHint="next"
                                   onBlur={(e) => commitSingleMark(e.target.value)}
                                   onKeyDown={(e) => {
                                     if (e.key === 'Enter') {
-                                      e.currentTarget.blur();
+                                      e.preventDefault();
+                                      const el = e.currentTarget;
+                                      commitSingleMark(el.value);
+                                      requestAnimationFrame(() => focusNextAthleteScoreInput(el));
                                     }
                                   }}
                                   placeholder={
