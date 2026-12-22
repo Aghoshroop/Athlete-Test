@@ -436,6 +436,39 @@ export const SEED_ATHLETICS_EVENTS: AthleticsEventDefinition[] = [
     },
   },
   {
+    id: 'evt-80mh',
+    code: '80m_hurdles',
+    name: '80m Hurdles',
+    category: 'track',
+    eventGroup: 'hurdles',
+    unit: 'seconds',
+    measurementDirection: 'lower_is_better',
+    isWindApplicable: true,
+    hurdleHeightM: 0.762,
+    isCombinedEvent: false,
+    description: 'Official AFI Sub-Junior U16 sprint hurdles (part of U16 Pentathlon).',
+    genderParameters: {
+      male: {
+        hurdleHeightM: 0.838,
+        barrierCount: 8,
+        hurdleSpacing: '12.00m to H1, 8.00m between',
+        worldRecord: { mark: '—', athlete: '—', year: 2024 },
+        indianRecord: { mark: '—', athlete: '—', year: 2024 },
+        qualifyingStandard: '12.20s',
+        benchmarks: { elite: '< 11.90s', national: '< 12.60s', club: '< 13.60s' },
+      },
+      female: {
+        hurdleHeightM: 0.762,
+        barrierCount: 8,
+        hurdleSpacing: '12.00m to H1, 8.00m between',
+        worldRecord: { mark: '—', athlete: '—', year: 2024 },
+        indianRecord: { mark: '—', athlete: '—', year: 2024 },
+        qualifyingStandard: '12.20s',
+        benchmarks: { elite: '< 11.90s', national: '< 12.60s', club: '< 13.60s' },
+      },
+    },
+  },
+  {
     id: 'evt-110mh',
     code: '110m_hurdles',
     name: '110m Hurdles (Men)',
@@ -2608,6 +2641,32 @@ export const SEED_ATHLETICS_EVENTS: AthleticsEventDefinition[] = [
   // ==========================================
   // AFI NIDJAM U14 TRIATHLONS & COMPULSORY EVENTS
   // ==========================================
+  {
+    id: 'evt-u16-pentathlon',
+    code: 'u16_pentathlon',
+    name: 'U16 Pentathlon (AFI)',
+    category: 'combined',
+    eventGroup: 'combined',
+    unit: 'points',
+    measurementDirection: 'higher_is_better',
+    isWindApplicable: false,
+    isCombinedEvent: true,
+    description: 'Official AFI India Sub-Junior U16 Boys & Girls Pentathlon: 60m, 80m Hurdles, Long Jump (5m), Shot Put, and 600m.',
+    genderParameters: {
+      male: {
+        worldRecord: { mark: '—', athlete: '—', year: 2024 },
+        indianRecord: { mark: '—', athlete: '—', year: 2024 },
+        qualifyingStandard: '3000 pts',
+        benchmarks: { elite: '> 3400 pts', national: '> 2800 pts', club: '> 2200 pts' },
+      },
+      female: {
+        worldRecord: { mark: '—', athlete: '—', year: 2024 },
+        indianRecord: { mark: '—', athlete: '—', year: 2024 },
+        qualifyingStandard: '2800 pts',
+        benchmarks: { elite: '> 3200 pts', national: '> 2600 pts', club: '> 2000 pts' },
+      },
+    },
+  },
   {
     id: 'evt-u14-triathlon-a',
     code: 'u14_triathlon_a',

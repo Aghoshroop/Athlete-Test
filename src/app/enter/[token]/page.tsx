@@ -815,7 +815,7 @@ function DelegateEntryContent() {
                         setEnrollEventIds((prev) =>
                           prev.includes(evt.id)
                             ? prev.filter((id) => id !== evt.id)
-                            : expandSelectedEventIds([...prev, evt.id])
+                            : expandSelectedEventIds([...prev, evt.id], enrollCategory)
                         )
                       }
                       className={`px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer ${

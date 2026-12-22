@@ -69,17 +69,35 @@ export const COMBINED_EVENT_COMPONENT_IDS: Record<string, string[]> = {
     'evt-pole-vault',
     'evt-1000m-trial',
   ],
+  'evt-u16-pentathlon': [
+    'evt-60m',
+    'evt-80mh',
+    'evt-long-jump-5m',
+    'evt-shot-put',
+    'evt-600m-trial',
+  ],
   'evt-u14-triathlon-a': ['evt-60m', 'evt-long-jump-5m', 'evt-high-jump'],
   'evt-u14-triathlon-b': ['evt-60m', 'evt-long-jump-5m', 'evt-back-throw-1kg'],
   'evt-u14-triathlon-c': ['evt-60m', 'evt-long-jump-5m', 'evt-600m-trial'],
 };
 
-export function expandSelectedEventIds(eventIds: string[]): string[] {
+export function expandSelectedEventIds(
+  eventIds: string[],
+  category?: CompetitionGroupCategory
+): string[] {
+  const isMale = category ? COMPETITION_GROUPS_INFO[category]?.sex === 'male' : false;
   const out = new Set<string>();
   for (const id of eventIds) {
     const components = COMBINED_EVENT_COMPONENT_IDS[id];
     if (components && components.length > 0) {
-      for (const cid of components) out.add(cid);
+      for (const cid of components) {
+        // U18 Boys Heptathlon uses 110m Hurdles instead of 100m Hurdles
+        if (id === 'evt-heptathlon' && isMale && cid === 'evt-100mh') {
+          out.add('evt-110mh');
+        } else {
+          out.add(cid);
+        }
+      }
     } else {
       out.add(id);
     }
@@ -501,7 +519,7 @@ export function buildGroupWiseEventSheets(
     // (any combined event selection is automatically expanded into its individual event performances)
     const activeEventIds = new Set<string>();
     for (const athlete of groupAthletes) {
-      for (const evtId of expandSelectedEventIds(athlete.selectedEventIds)) {
+      for (const evtId of expandSelectedEventIds(athlete.selectedEventIds, competitionCategory)) {
         const evt = eventById.get(evtId);
         if (evt && isTrialEventAllowedForCategory(evt, competitionCategory)) {
           activeEventIds.add(evtId);
@@ -519,7 +537,7 @@ export function buildGroupWiseEventSheets(
       const cleanName = getTrialEventDisplayName(eventDef);
 
       const athletesInEvent = groupAthletes.filter((a) =>
-        expandSelectedEventIds(a.selectedEventIds).includes(eventId)
+        expandSelectedEventIds(a.selectedEventIds, competitionCategory).includes(eventId)
       );
       if (athletesInEvent.length === 0) continue;
 

@@ -264,13 +264,16 @@ export function filterEventForCategory(
   evt: { id: string; code: string; name: string },
   category: CompetitionGroupCategory
 ): boolean {
-  const isFemale = COMPETITION_GROUPS_INFO[category]?.sex === 'female';
+  const meta = COMPETITION_GROUPS_INFO[category];
+  const isFemale = meta?.sex === 'female';
+  const division = meta?.division;
   const nameLower = evt.name.toLowerCase();
+  const isU18BoysHeptathlon = !isFemale && division === 'u18' && evt.code === 'heptathlon';
   const isFemaleExclusive =
     evt.id === 'evt-100mh' ||
     evt.code === '100m_hurdles' ||
     nameLower.includes('(women)') ||
-    evt.code === 'heptathlon';
+    (evt.code === 'heptathlon' && !isU18BoysHeptathlon);
   const isMaleExclusive =
     evt.id === 'evt-110mh' ||
     evt.code === '110m_hurdles' ||
@@ -279,5 +282,9 @@ export function filterEventForCategory(
 
   if (!isFemale && isFemaleExclusive) return false;
   if (isFemale && isMaleExclusive) return false;
+  // In India (AFI), U16 uses Pentathlon and U18 uses Heptathlon (Boys & Girls)
+  if (division === 'u16' && (evt.code === 'decathlon' || evt.code === 'heptathlon')) return false;
+  if (division === 'u14' && (evt.code === 'decathlon' || evt.code === 'heptathlon' || evt.code === 'u16_pentathlon')) return false;
+  if (evt.code === 'u16_pentathlon' && division !== 'u16') return false;
   return true;
 }

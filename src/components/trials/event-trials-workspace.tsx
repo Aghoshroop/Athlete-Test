@@ -871,7 +871,7 @@ export function EventTrialsWorkspace({
   const toggleRegEvent = (eventId: string) => {
     setRegEventIds((prev) => {
       if (prev.includes(eventId)) return prev.filter((id) => id !== eventId);
-      const expanded = expandSelectedEventIds([...prev, eventId]);
+      const expanded = expandSelectedEventIds([...prev, eventId], regCategory);
       return expanded.filter((id) => {
         const evt = eventById.get(id);
         return evt ? isTrialEventAllowedForCategory(evt, regCategory) : true;
@@ -880,7 +880,7 @@ export function EventTrialsWorkspace({
   };
 
   const applyPresetEvents = (ids: string[]) => {
-    const valid = expandSelectedEventIds(ids).filter((id) => {
+    const valid = expandSelectedEventIds(ids, regCategory).filter((id) => {
       const evt = eventById.get(id);
       return evt ? isTrialEventAllowedForCategory(evt, regCategory) : false;
     });
@@ -935,7 +935,7 @@ export function EventTrialsWorkspace({
       sex: regSex,
       competitionCategory: regCategory,
       clubOrSquad: regClub.trim() || undefined,
-      selectedEventIds: expandSelectedEventIds(regEventIds),
+      selectedEventIds: expandSelectedEventIds(regEventIds, regCategory),
       sourceAthleteId: regSourceAthleteId ?? existing?.sourceAthleteId,
       createdAt: existing?.createdAt || now,
       updatedAt: now,
