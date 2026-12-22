@@ -178,6 +178,7 @@ const SPRINT_24_HAND_OFFSET_EVENTS = new Set([
   '150m_trial',
   '200m',
   '50m_hurdles',
+  '55m_hurdles',
   '60m_hurdles',
   '80m_hurdles',
   '100m_hurdles',
@@ -354,10 +355,12 @@ export function calculateWorldAthleticsPoints(
   const isU14 = competitionCategory
     ? COMPETITION_GROUPS_INFO[competitionCategory]?.division === 'u14'
     : false;
+  const is55mHurdles = normEventCode === '55m_hurdles';
+  const scoringEventCode = is55mHurdles ? '60m_hurdles' : normEventCode;
   const coeffs =
     isU14 && normEventCode === 'high_jump'
       ? U14_SCISSOR_HIGH_JUMP_COEFFS[sex]
-      : WA_OUTDOOR_TABLES[sex]?.[normEventCode];
+      : WA_OUTDOOR_TABLES[sex]?.[scoringEventCode];
 
   if (!coeffs) {
     return {
@@ -375,6 +378,10 @@ export function calculateWorldAthleticsPoints(
       : 0;
 
   let mark = rawMeasurement > 0 ? rawMeasurement + handOffset : rawMeasurement;
+  const convertedFrom55mH = is55mHurdles && mark > 0 ? Number((mark * 1.076).toFixed(2)) : null;
+  if (convertedFrom55mH !== null) {
+    mark = convertedFrom55mH;
+  }
   if (coeffs.unit === 'centimeters') {
     // If raw measurement was passed in meters, convert to cm
     if (mark < 25) {
@@ -402,6 +409,11 @@ export function calculateWorldAthleticsPoints(
       `Hand-time converted (+${handOffset.toFixed(2)}s WA rule -> ${(rawMeasurement + handOffset).toFixed(2)}s equivalent).`
     );
   }
+  if (convertedFrom55mH !== null) {
+    noteParts.push(
+      `55mH converted to 60mH equivalent (${convertedFrom55mH.toFixed(2)}s via ×1.076 for 5m run-in).`
+    );
+  }
   if (isWindAssisted) {
     noteParts.push(
       `Wind assisted (+${windMps.toFixed(1)} m/s > +2.0 limit). Performance points calculated but marked invalid for official rankings.`
@@ -418,7 +430,12 @@ export function calculateWorldAthleticsPoints(
     isLegalForPoints,
     notes: noteParts.join(' '),
     tableVersion: 'WA_2022_OUTDOOR_TABLES',
-    adjustedMark: handOffset > 0 ? Number((rawMeasurement + handOffset).toFixed(2)) : rawMeasurement,
+    adjustedMark:
+      convertedFrom55mH !== null
+        ? convertedFrom55mH
+        : handOffset > 0
+          ? Number((rawMeasurement + handOffset).toFixed(2))
+          : rawMeasurement,
     handTimingOffsetAppliedSec: handOffset,
     competitionCategory,
   };

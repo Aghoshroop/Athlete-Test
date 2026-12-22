@@ -730,7 +730,7 @@ export function buildAthleteMultiEventSummaries(
         if (COMPETITION_GROUPS_INFO[cat].division === 'u16') {
           const pentaDefs: Array<{ label: string; codes: string[] }> = [
             { label: '60m', codes: ['60m', '50m', '100m'] },
-            { label: '80mH', codes: ['80m_hurdles', '60m_hurdles', '50m_hurdles', '100m_hurdles', '110m_hurdles'] },
+            { label: '80mH', codes: ['80m_hurdles', '60m_hurdles', '55m_hurdles', '50m_hurdles', '100m_hurdles', '110m_hurdles'] },
             { label: 'LJ', codes: ['long_jump_5m', 'long_jump'] },
             { label: 'SP', codes: ['shot_put'] },
             { label: '600m', codes: ['600m_trial', '800m'] },
