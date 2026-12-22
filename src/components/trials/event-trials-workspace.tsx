@@ -761,6 +761,11 @@ export function EventTrialsWorkspace({
   };
 
   const handleDeleteCustomEvent = (evtId: string) => {
+    const evt = customEvents.find((e) => e.id === evtId);
+    const label = evt ? evt.name : 'this custom event';
+    if (!window.confirm(`Delete custom event "${label}"? This will remove it from athletes and results.`)) {
+      return;
+    }
     db.deleteTrialCustomEvent(evtId);
     setCustomEvents(db.getTrialCustomEvents());
     setTrialAthletes(db.getTrialAthletes());
@@ -949,6 +954,11 @@ export function EventTrialsWorkspace({
   };
 
   const handleDeleteTrialAthlete = (athId: string) => {
+    const ath = trialAthletes.find((a) => a.id === athId);
+    const label = ath ? ath.fullName : 'this athlete';
+    if (!window.confirm(`Delete "${label}" and all of their trial marks?`)) {
+      return;
+    }
     db.deleteTrialAthlete(athId);
     setTrialAthletes(db.getTrialAthletes());
     setTrialPerformances(db.getTrialPerformances());
@@ -2726,6 +2736,13 @@ export function EventTrialsWorkspace({
                   if (selectedEntries.length === 0) return null;
 
                   const handleBulkDeselectEvent = (eventId: string, label: string, count: number) => {
+                    if (
+                      !window.confirm(
+                        `Deselect "${label}" from ${count} athlete(s)? Saved mark history stays safe.`
+                      )
+                    ) {
+                      return;
+                    }
                     const now = new Date().toISOString();
                     let changed = 0;
                     for (const ath of filteredRoster) {

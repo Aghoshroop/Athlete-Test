@@ -140,6 +140,9 @@ export function DelegateAccessModal({
   };
 
   const handleDelete = async (link: DelegateEntryLink) => {
+    if (!window.confirm(`Revoke and delete permission link "${link.label}"? Anyone using it will lose access immediately.`)) {
+      return;
+    }
     setErrorMsg(null);
     try {
       const res = await fetch('/api/delegate/links', {
