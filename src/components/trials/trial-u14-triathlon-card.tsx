@@ -289,6 +289,164 @@ export function TrialU14TriathlonCard({
           </table>
         </div>
 
+        {/* Top-to-Bottom Ranked Lists per Triathlon Variant (A, then B, then C) */}
+        <div className="mt-6 space-y-5">
+          {(
+            [
+              {
+                key: 'triathlonA' as const,
+                title: 'Triathlon A Rankings',
+                subtitle: '60m Dash + Long Jump + High Jump (Scissor)',
+                thirdLabel: 'High Jump',
+                headerCls: 'bg-indigo-50 text-indigo-950 border-indigo-200',
+                accentCls: 'text-indigo-800',
+                borderCls: 'border-indigo-200',
+              },
+              {
+                key: 'triathlonB' as const,
+                title: 'Triathlon B Rankings',
+                subtitle: '60m Dash + Long Jump + Back Throw (1kg)',
+                thirdLabel: 'Back Throw',
+                headerCls: 'bg-emerald-50 text-emerald-950 border-emerald-200',
+                accentCls: 'text-emerald-800',
+                borderCls: 'border-emerald-200',
+              },
+              {
+                key: 'triathlonC' as const,
+                title: 'Triathlon C Rankings',
+                subtitle: '60m Dash + Long Jump + 600m Run',
+                thirdLabel: '600m Run',
+                headerCls: 'bg-amber-50 text-amber-950 border-amber-200',
+                accentCls: 'text-amber-800',
+                borderCls: 'border-amber-200',
+              },
+            ] as const
+          ).map((variant) => {
+            const rankedRows = [...sheet.rows]
+              .sort((a, b) => {
+                const diff = b[variant.key].totalPoints - a[variant.key].totalPoints;
+                if (diff !== 0) return diff;
+                return a.athlete.fullName.localeCompare(b.athlete.fullName);
+              })
+              .map((row, idx, arr) => {
+                let rank = idx + 1;
+                if (
+                  idx > 0 &&
+                  arr[idx][variant.key].totalPoints === arr[idx - 1][variant.key].totalPoints
+                ) {
+                  let j = idx - 1;
+                  while (
+                    j >= 0 &&
+                    arr[j][variant.key].totalPoints === row[variant.key].totalPoints
+                  ) {
+                    j--;
+                  }
+                  rank = j + 2;
+                }
+                return { row, rank };
+              });
+
+            return (
+              <section
+                key={variant.key}
+                className={`border ${variant.borderCls} rounded-xl overflow-hidden print:overflow-visible bg-white`}
+                style={{ breakInside: 'avoid-page', pageBreakInside: 'avoid' }}
+              >
+                <div
+                  className={`px-3 py-2 border-b ${variant.headerCls} flex flex-wrap items-center justify-between gap-2`}
+                >
+                  <div>
+                    <h3 className={`text-xs sm:text-sm font-black uppercase tracking-wide ${variant.accentCls}`}>
+                      {sheet.categoryLabel} — {variant.title}
+                    </h3>
+                    <p className="text-[10px] font-semibold text-slate-600">
+                      {variant.subtitle}
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-bold text-slate-600">
+                    Top to Bottom • {rankedRows.length} Athlete(s)
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto print:overflow-visible bg-white">
+                  <table className="w-full text-left border-collapse text-xs bg-white">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-700">
+                        <th className="py-1.5 px-2 font-black uppercase text-center w-12">
+                          Rank
+                        </th>
+                        <th className="py-1.5 px-2.5 font-black uppercase min-w-[130px]">
+                          Athlete Name
+                        </th>
+                        {showDob && (
+                          <th className="py-1.5 px-2 font-black uppercase whitespace-nowrap">
+                            DOB
+                          </th>
+                        )}
+                        <th className="py-1.5 px-2 font-black uppercase text-center">
+                          60m Pts
+                        </th>
+                        <th className="py-1.5 px-2 font-black uppercase text-center">
+                          LJ Pts
+                        </th>
+                        <th className="py-1.5 px-2 font-black uppercase text-center">
+                          {variant.thirdLabel}
+                        </th>
+                        <th className="py-1.5 px-2.5 font-black uppercase text-right w-20">
+                          Total Pts
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 bg-white">
+                      {rankedRows.map(({ row, rank }) => {
+                        const vData = row[variant.key];
+                        const isGold = rank === 1 && vData.totalPoints > 0;
+                        return (
+                          <tr
+                            key={`${variant.key}-${row.athlete.id}`}
+                            className={isGold ? 'bg-amber-50/40' : 'bg-white'}
+                          >
+                            <td className="py-1.5 px-2 text-center font-black tabular-nums">
+                              {rank}
+                            </td>
+                            <td className="py-1.5 px-2.5 font-bold text-slate-900">
+                              {row.athlete.fullName}
+                            </td>
+                            {showDob && (
+                              <td className="py-1.5 px-2 font-mono text-slate-600 tabular-nums whitespace-nowrap">
+                                {formatDobDisplay(row.athlete.dateOfBirth) || '—'}
+                              </td>
+                            )}
+                            <td className="py-1.5 px-2 text-center font-mono tabular-nums text-slate-800">
+                              {row.sprint60mPoints}
+                              {row.sprintConvertedFrom50m ? (
+                                <span className="block text-[9px] text-sky-700 font-semibold">
+                                  ({row.sprint60mTimeStr})
+                                </span>
+                              ) : null}
+                            </td>
+                            <td className="py-1.5 px-2 text-center font-mono tabular-nums text-slate-800">
+                              {row.longJumpPoints}
+                            </td>
+                            <td className="py-1.5 px-2 text-center font-mono tabular-nums text-slate-800">
+                              {vData.hasThirdEvent
+                                ? `${vData.thirdEventPoints} (${vData.thirdEventMarkStr})`
+                                : '—'}
+                            </td>
+                            <td className="py-1.5 px-2.5 text-right font-mono font-black tabular-nums text-slate-950">
+                              {vData.totalPoints}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            );
+          })}
+        </div>
+
         {/* Clean Decorated Footer */}
         <footer className="mt-4 pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold text-slate-500 bg-white">
           <span className="inline-flex items-center gap-1">

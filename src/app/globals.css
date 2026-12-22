@@ -78,6 +78,13 @@ header *::-webkit-scrollbar {
   @page {
     size: A4 portrait;
     margin: 9mm 9mm 14mm 9mm;
+    /* Suppress browser-generated headers/footers (website URL, page title, date) on printed PDFs */
+    @top-left { content: ""; }
+    @top-center { content: ""; }
+    @top-right { content: ""; }
+    @bottom-left { content: ""; }
+    @bottom-center { content: ""; }
+    @bottom-right { content: ""; }
   }
 
   /* Force background colors, gradients and graphics in all modern browsers */
