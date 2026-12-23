@@ -85,7 +85,9 @@ export function expandSelectedEventIds(
   eventIds: string[],
   category?: CompetitionGroupCategory
 ): string[] {
-  const isMale = category ? COMPETITION_GROUPS_INFO[category]?.sex === 'male' : false;
+  const meta = category ? COMPETITION_GROUPS_INFO[category] : undefined;
+  const isMale = meta?.sex === 'male';
+  const isU18 = meta?.division === 'u18';
   const out = new Set<string>();
   for (const id of eventIds) {
     const components = COMBINED_EVENT_COMPONENT_IDS[id];
@@ -94,6 +96,9 @@ export function expandSelectedEventIds(
         // U18 Boys Heptathlon uses 110m Hurdles instead of 100m Hurdles
         if (id === 'evt-heptathlon' && isMale && cid === 'evt-100mh') {
           out.add('evt-110mh');
+        // Official AFI India U18 Heptathlon (Boys & Girls) uses 1000m Run instead of 800m
+        } else if (id === 'evt-heptathlon' && isU18 && cid === 'evt-800m') {
+          out.add('evt-1000m-trial');
         } else {
           out.add(cid);
         }
