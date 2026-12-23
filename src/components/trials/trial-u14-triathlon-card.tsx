@@ -168,9 +168,6 @@ export function TrialU14TriathlonCard({
                     + 600m
                   </div>
                 </th>
-                <th className="py-2.5 px-2.5 font-black uppercase tracking-wider text-center border-l border-slate-200">
-                  Best Fit
-                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 bg-white">
@@ -231,11 +228,7 @@ export function TrialU14TriathlonCard({
                         </div>
                       )}
                     </td>
-                    <td
-                      className={`py-2 px-2.5 text-center border-l border-indigo-100 ${
-                        row.bestVariant === 'Triathlon A' ? 'bg-indigo-50/70' : ''
-                      }`}
-                    >
+                    <td className="py-2 px-2.5 text-center border-l border-indigo-100">
                       <div className="font-mono font-black text-sm text-indigo-950 tabular-nums">
                         {row.triathlonA.totalPoints}
                       </div>
@@ -245,11 +238,7 @@ export function TrialU14TriathlonCard({
                           : 'No HJ'}
                       </div>
                     </td>
-                    <td
-                      className={`py-2 px-2.5 text-center border-l border-emerald-100 ${
-                        row.bestVariant === 'Triathlon B' ? 'bg-emerald-50/70' : ''
-                      }`}
-                    >
+                    <td className="py-2 px-2.5 text-center border-l border-emerald-100">
                       <div className="font-mono font-black text-sm text-emerald-950 tabular-nums">
                         {row.triathlonB.totalPoints}
                       </div>
@@ -259,11 +248,7 @@ export function TrialU14TriathlonCard({
                           : 'No BT'}
                       </div>
                     </td>
-                    <td
-                      className={`py-2 px-2.5 text-center border-l border-amber-100 ${
-                        row.bestVariant === 'Triathlon C' ? 'bg-amber-50/70' : ''
-                      }`}
-                    >
+                    <td className="py-2 px-2.5 text-center border-l border-amber-100">
                       <div className="font-mono font-black text-sm text-amber-950 tabular-nums">
                         {row.triathlonC.totalPoints}
                       </div>
@@ -272,15 +257,6 @@ export function TrialU14TriathlonCard({
                           ? `600m: ${row.triathlonC.thirdEventMarkStr} (${row.triathlonC.thirdEventPoints})`
                           : 'No 600m'}
                       </div>
-                    </td>
-                    <td className="py-2 px-2.5 text-center border-l border-slate-200">
-                      {row.bestVariant !== '—' ? (
-                        <span className="inline-block px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-900 font-black text-[10px]">
-                          {row.bestVariant.replace('Triathlon ', 'Tri ')}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
                     </td>
                   </tr>
                 );

@@ -194,19 +194,6 @@ export function TrialAthleteSummaryCard({
                             {row.u16Pentathlon.eventsCount}/5)
                           </span>
                         </div>
-                      ) : row.recommendedTriathlon ? (
-                        <div className="mt-0.5">
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-100 border border-indigo-300 text-indigo-950 text-[9px] font-black">
-                            ★ {row.recommendedTriathlon.variant} (
-                            {row.recommendedTriathlon.triathlonTotalPoints} pts)
-                          </span>
-                        </div>
-                      ) : row.strongestEvent ? (
-                        <div className="mt-0.5">
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-950 text-[9px] font-bold">
-                            ★ {row.strongestEvent.eventName} ({row.strongestEvent.points} pts)
-                          </span>
-                        </div>
                       ) : null}
                     </td>
                     {showDob && (
