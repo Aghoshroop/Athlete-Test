@@ -40,6 +40,7 @@ import {
   formatTrialMark,
   getTrialEventDisplayName,
   GIRLS_WOMEN_GROUP_ORDER,
+  importTrialsFromCsv,
   isTrialEventAllowedForCategory,
   parseTrialMarkInput,
   resolveDisplayClub,
@@ -1822,6 +1823,76 @@ export function EventTrialsWorkspace({
               <UserPlus className="w-4 h-4" />
               Share Entry
             </button>
+            <label
+              className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] sm:min-h-0 sm:py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${isLight
+                ? 'border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800'
+                : 'border-sky-500/40 bg-sky-950/40 hover:bg-sky-900/50 text-sky-300'
+                }`}
+              title="Restore athletes, age groups, events, and performances from an exported trial CSV"
+            >
+              <Upload className="w-4 h-4" />
+              Import CSV
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    const text = String(reader.result || '');
+                    if (!text.trim()) return;
+                    const res = importTrialsFromCsv(
+                      text,
+                      activeMeet.id,
+                      db.getTrialAthletes(),
+                      db.getTrialPerformances(),
+                      allEventCatalog
+                    );
+                    if (res.importedAthletesCount === 0 && res.importedMarksCount === 0) {
+                      setRegNotice(
+                        `No trial records could be imported from "${file.name}".${
+                          res.unmatchedEvents.length > 0
+                            ? ` Unmatched events: ${res.unmatchedEvents.join(', ')}.`
+                            : ''
+                        }`
+                      );
+                      return;
+                    }
+                    // Save merged records into db (auto-syncs to cloud)
+                    const prevAthMap = new Map(db.getTrialAthletes().map((a) => [a.id, a]));
+                    for (const ath of res.athletes) {
+                      const prev = prevAthMap.get(ath.id);
+                      if (!prev || prev.updatedAt !== ath.updatedAt) {
+                        db.saveTrialAthlete(ath);
+                      }
+                    }
+                    const prevPerfMap = new Map(db.getTrialPerformances().map((p) => [p.id, p]));
+                    for (const perf of res.performances) {
+                      const prev = prevPerfMap.get(perf.id);
+                      if (!prev || prev.updatedAt !== perf.updatedAt) {
+                        db.saveTrialPerformance(perf);
+                      }
+                    }
+                    setTrialAthletes(db.getTrialAthletes());
+                    setTrialPerformances(db.getTrialPerformances());
+                    setRegNotice(
+                      `Restored from CSV "${file.name}": ${res.importedAthletesCount} new athlete(s) and ${res.importedMarksCount} performance(s) imported${
+                        res.unmatchedEvents.length > 0
+                          ? ` (unmatched: ${res.unmatchedEvents.join(', ')})`
+                          : ''
+                      }!`
+                    );
+                    if (res.importedMarksCount > 0) {
+                      setSubView('results');
+                    }
+                  };
+                  reader.readAsText(file);
+                }}
+              />
+            </label>
             <button
               type="button"
               disabled={allRankedSheets.length === 0}

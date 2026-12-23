@@ -1253,3 +1253,343 @@ export function exportU14TriathlonComparisonToCsv(
 
   return lines.join('\r\n');
 }
+
+function parseCsvLineValues(line: string): string[] {
+  const cells: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      cells.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function normalizeImportedDob(raw?: string): string | undefined {
+  const s = (raw || '').trim();
+  if (!s || s === '—' || s === '-') return undefined;
+  const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  if (iso) {
+    return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
+  }
+  const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+  }
+  return s;
+}
+
+function resolveCategoryFromCsvLabel(
+  rawLabel: string,
+  rawSection?: string
+): CompetitionGroupCategory | null {
+  const clean = rawLabel.toLowerCase().trim();
+  if (!clean) return null;
+  for (const cat of ALL_COMPETITION_GROUPS) {
+    const info = COMPETITION_GROUPS_INFO[cat];
+    if (
+      cat.toLowerCase() === clean ||
+      info.label.toLowerCase() === clean ||
+      info.shortLabel.toLowerCase() === clean ||
+      info.code.toLowerCase() === clean
+    ) {
+      return cat;
+    }
+  }
+  const combined = `${rawSection || ''} ${rawLabel}`.toLowerCase();
+  const isFemale =
+    combined.includes('girl') || combined.includes('women') || combined.includes('female');
+  const isMale =
+    combined.includes('boy') || combined.includes('men') || combined.includes('male');
+  if (combined.includes('u14')) return isFemale ? 'sub_junior_girls_u14' : 'sub_junior_boys_u14';
+  if (combined.includes('u16')) return isFemale ? 'sub_junior_girls_u16' : 'sub_junior_boys_u16';
+  if (combined.includes('u18')) return isFemale ? 'youth_girls_u18' : 'youth_boys_u18';
+  if (combined.includes('u20')) return isFemale ? 'junior_women_u20' : 'junior_men_u20';
+  if (combined.includes('senior') || combined.includes('open') || isMale || isFemale) {
+    return isFemale ? 'senior_women' : 'senior_men';
+  }
+  return null;
+}
+
+function resolveEventFromCsvName(
+  rawName: string,
+  catalog: TrialCatalogEvent[]
+): TrialCatalogEvent | undefined {
+  const clean = rawName.toLowerCase().trim();
+  if (!clean) return undefined;
+  const norm = clean.replace(/[^a-z0-9]/g, '');
+  return catalog.find((evt) => {
+    const disp = getTrialEventDisplayName(evt).toLowerCase();
+    const full = evt.name.toLowerCase();
+    const code = evt.code.toLowerCase();
+    return (
+      disp === clean ||
+      full === clean ||
+      code === clean ||
+      disp.replace(/[^a-z0-9]/g, '') === norm ||
+      code.replace(/[^a-z0-9]/g, '') === norm
+    );
+  });
+}
+
+export interface TrialCsvImportResult {
+  athletes: TrialAthleteEntry[];
+  performances: TrialPerformanceEntry[];
+  importedAthletesCount: number;
+  importedMarksCount: number;
+  skippedRows: number;
+  unmatchedEvents: string[];
+}
+
+/**
+ * Restores/imports trial athletes, age groups, events, and all performances (marks, attempts, wind, timing, status)
+ * from any CSV exported by exportTrialSheetToCsv or exportAllTrialSheetsToCsv (plus roster CSVs).
+ */
+export function importTrialsFromCsv(
+  csvText: string,
+  meetId: string,
+  existingAthletes: TrialAthleteEntry[],
+  existingPerformances: TrialPerformanceEntry[],
+  eventCatalog: TrialCatalogEvent[] = SEED_ATHLETICS_EVENTS
+): TrialCsvImportResult {
+  const nowIso = new Date().toISOString();
+  const lines = csvText.replace(/^\uFEFF/, '').split(/\r?\n/);
+
+  const athleteMap = new Map<string, TrialAthleteEntry>();
+  const athleteByKey = new Map<string, string>();
+  for (const a of existingAthletes) {
+    athleteMap.set(a.id, { ...a, selectedEventIds: [...a.selectedEventIds] });
+    if (a.meetId === meetId) {
+      athleteByKey.set(`${a.competitionCategory}|${a.fullName.toLowerCase().trim()}`, a.id);
+    }
+  }
+
+  const perfMap = new Map<string, TrialPerformanceEntry>();
+  const perfByKey = new Map<string, string>();
+  for (const p of existingPerformances) {
+    perfMap.set(p.id, { ...p });
+    if (p.meetId === meetId) {
+      perfByKey.set(`${p.trialAthleteId}|${p.eventId}`, p.id);
+    }
+  }
+
+  let headers: string[] | null = null;
+  let currentSheetCategory: CompetitionGroupCategory | null = null;
+  let currentSheetEvent: TrialCatalogEvent | undefined;
+  let importedAthletesCount = 0;
+  let importedMarksCount = 0;
+  let skippedRows = 0;
+  const unmatchedEventSet = new Set<string>();
+
+  const colIdx = (pattern: RegExp) =>
+    headers ? headers.findIndex((h) => pattern.test(h.toLowerCase().trim())) : -1;
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      headers = null;
+      continue;
+    }
+
+    const cells = parseCsvLineValues(rawLine);
+    const joinedLower = cells.join(' ').toLowerCase();
+
+    const ageBanner = cells.find((c) => /^age\s*group\s*:/i.test(c));
+    const evtBanner = cells.find((c) => /^event\s*:/i.test(c));
+    if (ageBanner || evtBanner) {
+      if (ageBanner) {
+        currentSheetCategory = resolveCategoryFromCsvLabel(
+          ageBanner.replace(/^age\s*group\s*:/i, '').trim()
+        );
+      }
+      if (evtBanner) {
+        const evtName = evtBanner.replace(/^event\s*:/i, '').trim();
+        currentSheetEvent = resolveEventFromCsvName(evtName, eventCatalog);
+        if (!currentSheetEvent && evtName) unmatchedEventSet.add(evtName);
+      }
+      continue;
+    }
+
+    const hasNameHeader = cells.some((c) =>
+      /^(athlete\s*name|full\s*name|name)$/i.test(c.trim())
+    );
+    const hasDataHeader =
+      cells.some((c) => /^(best\s*mark|mark|event|events|age\s*group|category)$/i.test(c.trim())) ||
+      joinedLower.includes('athlete name');
+    if (hasNameHeader && hasDataHeader) {
+      headers = cells;
+      continue;
+    }
+
+    if (!headers) continue;
+
+    const nameIdx = colIdx(/^(athlete\s*name|full\s*name|name)$/);
+    const fullName = nameIdx >= 0 ? (cells[nameIdx] || '').trim() : '';
+    if (!fullName) {
+      skippedRows++;
+      continue;
+    }
+
+    const dobIdx = colIdx(/^(dob|date\s*of\s*birth|birth\s*date)$/);
+    const clubIdx = colIdx(/^(club|squad|club\s*\/\s*squad|school|team)$/);
+    const catIdx = colIdx(/^(category|age\s*group)$/);
+    const sectionIdx = colIdx(/^(section|gender|sex)$/);
+    const eventIdx = colIdx(/^event$/);
+    const eventsListIdx = colIdx(/^events$/);
+    const bestMarkIdx = colIdx(/^(best\s*mark|mark|result|performance)$/);
+    const windIdx = colIdx(/^wind/);
+    const timingIdx = colIdx(/^timing$/);
+    const statusIdx = colIdx(/^status$/);
+
+    const rawCat = catIdx >= 0 ? cells[catIdx] || '' : '';
+    const rawSec = sectionIdx >= 0 ? cells[sectionIdx] || '' : '';
+    const category =
+      resolveCategoryFromCsvLabel(rawCat, rawSec) || currentSheetCategory || 'sub_junior_boys_u14';
+    const catMeta = COMPETITION_GROUPS_INFO[category];
+
+    const dob = dobIdx >= 0 ? normalizeImportedDob(cells[dobIdx]) : undefined;
+    const club = clubIdx >= 0 ? (cells[clubIdx] || '').trim() || undefined : undefined;
+
+    const athKey = `${category}|${fullName.toLowerCase().trim()}`;
+    let athId = athleteByKey.get(athKey);
+    let athlete: TrialAthleteEntry;
+    if (athId && athleteMap.has(athId)) {
+      athlete = athleteMap.get(athId)!;
+      if (dob && !athlete.dateOfBirth) athlete.dateOfBirth = dob;
+      if (club && !athlete.clubOrSquad) athlete.clubOrSquad = club;
+      athlete.updatedAt = nowIso;
+    } else {
+      athId = `tath-imp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      athlete = {
+        id: athId,
+        meetId,
+        fullName,
+        dateOfBirth: dob,
+        ageDivision: catMeta.division,
+        sex: catMeta.sex,
+        competitionCategory: category,
+        clubOrSquad: club,
+        selectedEventIds: [],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      athleteMap.set(athId, athlete);
+      athleteByKey.set(athKey, athId);
+      importedAthletesCount++;
+    }
+
+    if (eventsListIdx >= 0 && eventIdx < 0) {
+      const rawList = cells[eventsListIdx] || '';
+      for (const part of rawList.split(';')) {
+        const evt = resolveEventFromCsvName(part.trim(), eventCatalog);
+        if (evt && !athlete.selectedEventIds.includes(evt.id)) {
+          athlete.selectedEventIds.push(evt.id);
+        }
+      }
+      continue;
+    }
+
+    const rawEvtName = eventIdx >= 0 ? (cells[eventIdx] || '').trim() : '';
+    const resolvedEvt = rawEvtName
+      ? resolveEventFromCsvName(rawEvtName, eventCatalog)
+      : currentSheetEvent;
+
+    if (!resolvedEvt) {
+      if (rawEvtName) unmatchedEventSet.add(rawEvtName);
+      skippedRows++;
+      continue;
+    }
+
+    if (!athlete.selectedEventIds.includes(resolvedEvt.id)) {
+      athlete.selectedEventIds.push(resolvedEvt.id);
+    }
+
+    const attemptIndices: number[] = [];
+    headers.forEach((h, i) => {
+      if (/^attempt\s*\d+$/i.test(h.trim())) attemptIndices.push(i);
+    });
+    const parsedAttempts: Array<number | null> = attemptIndices.map((idx) => {
+      const raw = (cells[idx] || '').trim();
+      if (!raw || raw === '—' || raw === '-' || /^x$/i.test(raw)) return null;
+      const val = parseTrialMarkInput(raw, resolvedEvt.unit);
+      return val !== undefined ? val : null;
+    });
+    const hasAttemptCols = parsedAttempts.length > 0;
+    const validAttempts = parsedAttempts.filter((v): v is number => v !== null);
+
+    const rawStatus = statusIdx >= 0 ? (cells[statusIdx] || '').trim().toUpperCase() : 'OK';
+    const validStatuses: TrialPerformanceStatus[] = ['OK', 'DNS', 'DNF', 'DQ', 'NM'];
+    const status: TrialPerformanceStatus = validStatuses.includes(
+      rawStatus as TrialPerformanceStatus
+    )
+      ? (rawStatus as TrialPerformanceStatus)
+      : 'OK';
+
+    const rawBest = bestMarkIdx >= 0 ? (cells[bestMarkIdx] || '').trim() : '';
+    const cleanedBest = rawBest.replace(/^DQ\s*\((.*)\)$/i, '$1').trim();
+    const parsedBest =
+      cleanedBest && cleanedBest !== '—' && !['DNS', 'DNF', 'DQ', 'NM'].includes(cleanedBest.toUpperCase())
+        ? parseTrialMarkInput(cleanedBest, resolvedEvt.unit)
+        : undefined;
+
+    const effectiveMark =
+      parsedBest !== undefined
+        ? parsedBest
+        : validAttempts.length > 0
+          ? resolvedEvt.measurementDirection === 'higher_is_better'
+            ? Math.max(...validAttempts)
+            : Math.min(...validAttempts)
+          : undefined;
+
+    const rawWind = windIdx >= 0 ? (cells[windIdx] || '').trim() : '';
+    const windVal = rawWind ? Number(rawWind) : undefined;
+    const rawTiming = timingIdx >= 0 ? (cells[timingIdx] || '').trim().toLowerCase() : '';
+    const timingMethod: TrialPerformanceEntry['timingMethod'] =
+      rawTiming === 'hand' ? 'hand' : rawTiming === 'transponder' ? 'transponder' : 'FAT';
+
+    if (effectiveMark !== undefined || status !== 'OK' || hasAttemptCols) {
+      const pKey = `${athlete.id}|${resolvedEvt.id}`;
+      const existingPerfId = perfByKey.get(pKey);
+      const perfId =
+        existingPerfId || `tperf-imp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const entry: TrialPerformanceEntry = {
+        id: perfId,
+        meetId,
+        trialAthleteId: athlete.id,
+        eventId: resolvedEvt.id,
+        competitionCategory: category,
+        attempts: hasAttemptCols ? parsedAttempts : undefined,
+        rawMark: effectiveMark,
+        timingMethod: resolvedEvt.unit === 'seconds' ? timingMethod : undefined,
+        windMps: windVal !== undefined && Number.isFinite(windVal) ? windVal : undefined,
+        status,
+        updatedAt: nowIso,
+      };
+      perfMap.set(perfId, entry);
+      perfByKey.set(pKey, perfId);
+      importedMarksCount++;
+    }
+  }
+
+  return {
+    athletes: Array.from(athleteMap.values()),
+    performances: Array.from(perfMap.values()),
+    importedAthletesCount,
+    importedMarksCount,
+    skippedRows,
+    unmatchedEvents: Array.from(unmatchedEventSet),
+  };
+}
