@@ -96,13 +96,14 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { email, payload, action, coachName, lastActiveZone, password } = body as {
+    const { email, payload, action, coachName, lastActiveZone, password, clientLastSyncAt } = body as {
       email?: string;
       payload?: CloudBackupPayload;
       action?: 'auth' | 'login_ping' | 'sync';
       coachName?: string;
       lastActiveZone?: CloudBackupPayload['lastActiveZone'];
       password?: string;
+      clientLastSyncAt?: string;
     };
 
     if (!isValidCoachGmail(email)) {
@@ -297,8 +298,65 @@ export async function POST(req: NextRequest) {
     }
 
     const nowIso = new Date().toISOString();
+
+    // Protect against stale-device overwrites of trial data:
+    // If the cloud already has newer changes than this client's last sync timestamp,
+    // merge trials collections by `id` (keeping whichever record has the newer `updatedAt`).
+    const mergeByIdNewer = <T extends { id: string; updatedAt?: string }>(
+      serverList: T[],
+      clientList: T[]
+    ): T[] => {
+      const map = new Map<string, T>();
+      for (const item of serverList) {
+        if (item?.id) map.set(item.id, item);
+      }
+      for (const item of clientList) {
+        if (!item?.id) continue;
+        const prev = map.get(item.id);
+        if (!prev) {
+          map.set(item.id, item);
+        } else {
+          const prevMs = prev.updatedAt ? Date.parse(prev.updatedAt) || 0 : 0;
+          const nextMs = item.updatedAt ? Date.parse(item.updatedAt) || 0 : 0;
+          if (nextMs >= prevMs) {
+            map.set(item.id, item);
+          }
+        }
+      }
+      return Array.from(map.values());
+    };
+
+    const existingMs = existing.backup?.timestamp ? Date.parse(existing.backup.timestamp) || 0 : 0;
+    const clientBaseMs = clientLastSyncAt ? Date.parse(clientLastSyncAt) || 0 : 0;
+    const clientIsStale = existing.backup && existingMs > 0 && (clientBaseMs === 0 || existingMs > clientBaseMs);
+
+    const serverTrials = existing.backup?.trials;
+    const clientTrials = payload.trials;
+    const mergedTrials =
+      clientIsStale && serverTrials
+        ? {
+            meets: mergeByIdNewer(
+              Array.isArray(serverTrials.meets) ? serverTrials.meets : [],
+              Array.isArray(clientTrials?.meets) ? clientTrials.meets : []
+            ),
+            athletes: mergeByIdNewer(
+              Array.isArray(serverTrials.athletes) ? serverTrials.athletes : [],
+              Array.isArray(clientTrials?.athletes) ? clientTrials.athletes : []
+            ),
+            performances: mergeByIdNewer(
+              Array.isArray(serverTrials.performances) ? serverTrials.performances : [],
+              Array.isArray(clientTrials?.performances) ? clientTrials.performances : []
+            ),
+            customEvents: mergeByIdNewer(
+              Array.isArray(serverTrials.customEvents) ? serverTrials.customEvents : [],
+              Array.isArray(clientTrials?.customEvents) ? clientTrials.customEvents : []
+            ),
+          }
+        : clientTrials || serverTrials || { meets: [], athletes: [], performances: [], customEvents: [] };
+
     const mergedPayload: CloudBackupPayload = {
       ...payload,
+      trials: mergedTrials,
       email: cleanEmail,
       coachName:
         payload.coachName?.trim() ||

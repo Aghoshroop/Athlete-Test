@@ -449,6 +449,11 @@ export function normalizePayloadStats(payload: CloudBackupPayload): CloudBackupP
   const groups = Array.isArray(payload.groups) ? payload.groups : [];
   const multiGroups = Array.isArray(payload.multiGroups) ? payload.multiGroups : [];
 
+  const trialMeets = Array.isArray(payload.trials?.meets) ? payload.trials.meets : [];
+  const trialAthletes = Array.isArray(payload.trials?.athletes) ? payload.trials.athletes : [];
+  const trialPerformances = Array.isArray(payload.trials?.performances) ? payload.trials.performances : [];
+  const trialCustomEvents = Array.isArray(payload.trials?.customEvents) ? payload.trials.customEvents : [];
+
   return {
     ...payload,
     athletes,
@@ -457,12 +462,20 @@ export function normalizePayloadStats(payload: CloudBackupPayload): CloudBackupP
     performances,
     groups,
     multiGroups,
+    trials: {
+      meets: trialMeets,
+      athletes: trialAthletes,
+      performances: trialPerformances,
+      customEvents: trialCustomEvents,
+    },
     stats: {
       athleteCount: athletes.length,
       assessmentCount: assessments.length,
       competitionCount: competitions.length,
       performanceCount: performances.length,
       groupCount: groups.length + multiGroups.length,
+      trialAthleteCount: trialAthletes.length,
+      trialPerformanceCount: trialPerformances.length,
     },
   };
 }

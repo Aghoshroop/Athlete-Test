@@ -676,10 +676,19 @@ export function EventTrialsWorkspace({
   // Auto-refresh Trials workspace immediately whenever cross-device cloud sync pulls newer data
   useEffect(() => {
     const handleCloudSyncUpdate = () => {
-      setMeets(db.getTrialMeets());
-      setTrialAthletes(db.getTrialAthletes());
+      const nextMeets = db.getTrialMeets();
+      const nextAthletes = db.getTrialAthletes();
+      setMeets(nextMeets);
+      setTrialAthletes(nextAthletes);
       setTrialPerformances(db.getTrialPerformances());
       setCustomEvents(db.getTrialCustomEvents());
+      // If current meet has 0 athletes but another synced meet has athletes, switch automatically
+      setSelectedMeetId((curr) => {
+        const currCount = nextAthletes.filter((a) => a.meetId === curr).length;
+        if (currCount > 0) return curr;
+        const withData = nextMeets.find((m) => nextAthletes.some((a) => a.meetId === m.id));
+        return withData ? withData.id : curr || nextMeets[0]?.id || '';
+      });
     };
     window.addEventListener('wellperform-cloud-data-updated', handleCloudSyncUpdate);
     return () => {

@@ -197,35 +197,31 @@ export default function Home() {
       }
 
       if (effectiveEmail && effectiveEmail.includes('@')) {
-        // Persist any local athletes or trials already in browser into this email's vault + heal cloud
-        if (db.getAthletes().length > 0 || db.getTrialAthletes().length > 0) {
-          db.saveWorkspaceToVault(effectiveEmail, savedCoach.trim());
-          db.syncToCloud(effectiveEmail, savedCoach.trim())
-            .then((res) => {
-              if (res.suspended && !isSystemAdminEmail(effectiveEmail)) {
-                setSuspendedLockoutMessage(
-                  res.message ||
+        // Always PULL latest cloud data FIRST on mount so a stale tab/device NEVER overwrites newer phone/assistant trial data.
+        db.pullLatestFromCloudIfNewer(effectiveEmail)
+          .then((pullRes) => {
+            if (pullRes.suspended && !isSystemAdminEmail(effectiveEmail)) {
+              setSuspendedLockoutMessage(
+                pullRes.message ||
                   'Access suspended by System Administrator. Contact aviroopdeca@gmail.com to reactivate this account.'
-                );
+              );
+              return;
+            }
+            if (!pullRes.updated) {
+              // Local is at least as fresh as cloud — persist vault & heal cloud safely
+              if (db.getAthletes().length > 0 || db.getTrialAthletes().length > 0) {
+                db.saveWorkspaceToVault(effectiveEmail, savedCoach.trim());
+                db.syncToCloud(effectiveEmail, savedCoach.trim()).catch(() => {});
+              } else {
+                db.recordLoginPing(
+                  effectiveEmail,
+                  savedCoach.trim(),
+                  savedZone === 'multi_sports' ? 'multi_sports' : 'track_and_field'
+                ).catch(() => {});
               }
-            })
-            .catch(() => { });
-        } else {
-          db.recordLoginPing(
-            effectiveEmail,
-            savedCoach.trim(),
-            savedZone === 'multi_sports' ? 'multi_sports' : 'track_and_field'
-          )
-            .then((res) => {
-              if (res.suspended && !isSystemAdminEmail(effectiveEmail)) {
-                setSuspendedLockoutMessage(
-                  res.message ||
-                  'Access suspended by System Administrator. Contact aviroopdeca@gmail.com to reactivate this account.'
-                );
-              }
-            })
-            .catch(() => { });
-        }
+            }
+          })
+          .catch(() => {});
         if (isSystemAdminEmail(effectiveEmail)) {
           db.establishAdminSession(effectiveEmail).catch(() => { });
         }

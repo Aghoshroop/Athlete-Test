@@ -1126,7 +1126,8 @@ class LocalStorageDB {
 
     try {
       const payload = this.getBackupPayload(email, customCoachName);
-      const bodyStr = JSON.stringify({ email, payload });
+      const clientLastSyncAt = this.getLastCloudSyncTime() || undefined;
+      const bodyStr = JSON.stringify({ email, payload, clientLastSyncAt });
       // Browsers reject fetch(..., { keepalive: true }) with TypeError: Failed to fetch when body >= 64 KiB
       const canUseKeepalive = Boolean(options?.keepalive) && bodyStr.length < 60_000;
       const res = await fetch('/api/cloud-sync', {
@@ -1239,7 +1240,15 @@ class LocalStorageDB {
       const remoteMs = remoteTs ? Date.parse(remoteTs) || 0 : 0;
       const localMs = localTs ? Date.parse(localTs) || 0 : 0;
 
-      if (remoteMs > 0 && remoteMs > localMs) {
+      const remoteTrialAthCount = data.backup.trials?.athletes?.length ?? 0;
+      const remoteTrialPerfCount = data.backup.trials?.performances?.length ?? 0;
+      const localTrialAthCount = this.getTrialAthletes().length;
+      const localTrialPerfCount = this.getTrialPerformances().length;
+      const trialCountsDiffer =
+        remoteTrialAthCount !== localTrialAthCount ||
+        remoteTrialPerfCount !== localTrialPerfCount;
+
+      if ((remoteMs > 0 && remoteMs > localMs) || (remoteMs >= localMs && trialCountsDiffer)) {
         const ok = this.restoreFromBackupPayload(data.backup);
         if (ok) {
           this.setLastCloudSyncTime(remoteTs);
