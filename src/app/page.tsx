@@ -307,7 +307,8 @@ export default function Home() {
       setAssessments(db.getAssessments());
       setCompetitions(db.getCompetitions());
       setPerformances(db.getPerformanceRecords());
-      setTrialsVersion((v) => v + 1);
+      // Do NOT bump trialsVersion here — EventTrialsWorkspace listens to wellperform-cloud-data-updated
+      // and updates its state in place without unmounting or resetting subView back to Register/Roster.
     };
 
     const pullNow = () => {
